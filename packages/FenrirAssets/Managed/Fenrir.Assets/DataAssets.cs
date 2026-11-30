@@ -29,7 +29,10 @@ public static partial class Assets
     public static T? TryGet<T>(AssetHandle<T> handle) where T : class, IDataAsset
     {
         NativeAssetHandle native = handle.ToNative();
-        bool cached = DataAssetCache.TryGet(handle.Index, handle.Generation, out DataAssetCache.Entry entry);
+        // A cached instance of another class (one a Replace<Base> handed over, or a TryGet<Base> materialised before the
+        // record's own class loaded) is no answer for a T: the tree is read again, as on a miss.
+        bool cached = DataAssetCache.TryGet(handle.Index, handle.Generation, out DataAssetCache.Entry entry) &&
+                      entry.Value is T;
         uint known = cached ? entry.Revision : 0;
         byte[] tree = t_tree ??= new byte[1024];
         int length = AssetsNative.DataAssetTree(in native, known, tree, out uint revision);
@@ -40,12 +43,11 @@ public static partial class Assets
         }
         if (revision == 0)
         {
-            if (cached)
-                DataAssetCache.Remove(handle.Index, handle.Generation);
+            DataAssetCache.Remove(handle.Index, handle.Generation);
             return null;
         }
         if (length == 0)
-            return cached ? entry.Value as T : null;
+            return cached ? (T)entry.Value : null;
 
         DataAssetCodec? codec = CodecOf<T>(in native);
         if (codec is null || !TreeReader.TryRead(tree.AsSpan(0, length), out TreeNode? read, out _) || read is null)

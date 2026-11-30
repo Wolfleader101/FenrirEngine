@@ -1922,4 +1922,55 @@ namespace Fenrir
         }
         return types.Unregister(typeName);
     }
+
+    std::span<const std::string_view> AssetStore::AssetKindTargets() noexcept
+    {
+        // Every kind's target but the data asset's, which is its own type's.
+        static constexpr auto targets = [] {
+            std::array<std::string_view, Detail::AssetKindCount - 1> names{};
+            std::size_t next = 0;
+            for (const KindNames& kind : kindNames)
+            {
+                if (!kind.target.empty())
+                {
+                    names[next++] = kind.target;
+                }
+            }
+            return names;
+        }();
+        return targets;
+    }
+
+    std::optional<std::string> AssetStore::ReferencePath(std::string_view target, ReferenceValue reference) const
+    {
+        const Detail::AssetKind kind = Detail::KindOfTarget(target).value_or(Detail::AssetKind::Data);
+        return Detail::PathOf(*m_state, kind, {reference.index, reference.generation});
+    }
+
+    std::optional<ReferenceValue> AssetStore::FindReference(std::string_view target, std::string_view path) const
+    {
+        if (path.empty())
+        {
+            return std::nullopt;
+        }
+        const Detail::AssetKind kind = Detail::KindOfTarget(target).value_or(Detail::AssetKind::Data);
+        // A built-in is keyed by its name; a loaded asset by its file resolved against the root, and its label.
+        const std::string key = path.starts_with(BuiltinPrefix) ? std::string(path) : Resolve(m_state->root, path).key;
+        const Detail::AssetTable& table = m_state->tables[static_cast<std::size_t>(kind)];
+        const auto found = table.byKey.find(key);
+        if (found == table.byKey.end())
+        {
+            return std::nullopt;
+        }
+        const Detail::AssetRecord& record = table.records[found->second];
+        if (record.data == nullptr)
+        {
+            return std::nullopt;
+        }
+        if (kind == Detail::AssetKind::Data && !m_state->types->IsA(record.typeName, target))
+        {
+            return std::nullopt;
+        }
+        return ReferenceValue{found->second, record.generation};
+    }
 } // namespace Fenrir

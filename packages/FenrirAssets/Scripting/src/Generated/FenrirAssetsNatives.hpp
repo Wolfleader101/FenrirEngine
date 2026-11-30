@@ -66,6 +66,8 @@ namespace Fenrir::AssetsNatives
     bool AddDataAsset(const Fenrir::CallContext&, Fenrir::AssetsScripting&, std::string_view typeName, const std::uint8_t* tree, std::int32_t size, Fenrir::ScriptAssetOwner owner, std::string_view name, Fenrir::ScriptAssetHandle* handle);
     bool SaveDataAsset(const Fenrir::CallContext&, Fenrir::AssetsScripting&, const Fenrir::ScriptAssetHandle* handle);
     bool SaveDataAssetTo(const Fenrir::CallContext&, Fenrir::AssetsScripting&, const Fenrir::ScriptAssetHandle* handle, std::string_view path);
+    std::int32_t ReferencePath(const Fenrir::CallContext&, Fenrir::AssetsScripting&, std::string_view target, const Fenrir::ScriptAssetHandle* handle, char16_t* path, std::int32_t capacity);
+    bool FindReference(const Fenrir::CallContext&, Fenrir::AssetsScripting&, std::string_view target, std::string_view path, Fenrir::ScriptAssetHandle* handle);
 } // namespace Fenrir::AssetsNatives
 
 namespace Fenrir::Generated

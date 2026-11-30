@@ -32,6 +32,7 @@
 #include "FenrirMath/Math.hpp"
 #include "FenrirSerialisation/Diagnostic.hpp"
 #include "FenrirTypes/Describe.hpp"
+#include "FenrirTypes/ValueRef.hpp"
 
 namespace Fenrir
 {
@@ -964,6 +965,29 @@ namespace Fenrir
          * `types` refuses too, with its own diagnostic, as TypeRegistry::Unregister says.
          */
         bool UnregisterType(TypeRegistry& types, std::string_view typeName);
+
+        /**
+         * @brief The canonical names a description names each asset kind's handle by (`AssetHandle<Image>`'s is
+         * `Fenrir::Image`), in AssetKind's order: every `reference` target that is not a data asset type.
+         */
+        [[nodiscard]] static std::span<const std::string_view> AssetKindTargets() noexcept;
+
+        /**
+         * @brief The asset path a tree writes for a `reference` to `target` (an asset kind's canonical name, as
+         * AssetKindTargets gives, or a data asset type's) holding `reference`, as a save writes it: a loaded asset's
+         * path relative to the asset root, a sub-asset's with its `#label`, a built-in's `builtin:` name. None for an
+         * empty or stale reference, or an asset with no path (added with no name). What a codec outside C++ writes a
+         * handle as (ADR-0076, ADR-0083).
+         */
+        [[nodiscard]] std::optional<std::string> ReferencePath(std::string_view target, ReferenceValue reference) const;
+
+        /**
+         * @brief The asset a `reference` to `target` holding asset path `path` names, as ReferencePath writes it, when
+         * the store has it loaded: of that kind, or for a data asset type, a record of it or of a type extending it.
+         * Nothing is loaded and no owner is added: a tree DataAssetTree gives names only assets its record already
+         * holds. None when no such asset is loaded. What a codec outside C++ reads a path as.
+         */
+        [[nodiscard]] std::optional<ReferenceValue> FindReference(std::string_view target, std::string_view path) const;
         /** @} */
 
         /**

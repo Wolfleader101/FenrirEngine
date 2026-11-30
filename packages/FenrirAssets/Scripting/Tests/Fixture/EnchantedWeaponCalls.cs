@@ -21,6 +21,15 @@ public static class EnchantedWeaponCalls
         Assets.TryGet(TestHandle.To<EnchantedWeapon>(weapon)) is { } read ? SummaryOf(read) : "null";
 
     /// <summary>
+    /// The handles C# read of the asset's icon and of the weapon it upgrades to, as <see cref="TestHandle"/> bits joined by
+    /// '|'; "null" for no asset.
+    /// </summary>
+    public static string References(ulong weapon) =>
+        Assets.TryGet(TestHandle.To<EnchantedWeapon>(weapon)) is { } read
+            ? string.Join('|', TestHandle.Of(read.Icon), TestHandle.Of(read.UpgradesTo))
+            : "null";
+
+    /// <summary>
     /// The asset read through a handle to its C++ base's class: "EnchantedWeapon:" and its summary when C# materialised it
     /// as its own type's class, as it should.
     /// </summary>
@@ -65,6 +74,17 @@ public static class EnchantedWeaponCalls
         read.Power = power;
         read.Charges.Add(9);
         return Assets.Replace(handle, read) && ReferenceEquals(Assets.TryGet(handle), read);
+    }
+
+    /// <summary>Gives <paramref name="to"/> the icon and upgrade <paramref name="from"/> has, and hands it back: whether the store took it.</summary>
+    public static bool CopyReferences(ulong from, ulong to)
+    {
+        AssetHandle<EnchantedWeapon> target = TestHandle.To<EnchantedWeapon>(to);
+        if (Assets.TryGet(TestHandle.To<EnchantedWeapon>(from)) is not { } source || Assets.TryGet(target) is not { } read)
+            return false;
+        read.Icon = source.Icon;
+        read.UpgradesTo = source.UpgradesTo;
+        return Assets.Replace(target, read);
     }
 
     /// <summary>Reads the weapon and hands it back unchanged, then saves it to its file: whether both were done.</summary>

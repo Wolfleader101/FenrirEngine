@@ -1963,6 +1963,78 @@
           "kind": "string"
         }
       ]
+    },
+    {
+      "name": "ReferencePath",
+      "namespace": "Fenrir::AssetsNatives",
+      "source": "../src/AssetsScripting.cpp",
+      "state": "Fenrir::AssetsScripting",
+      "doc": "Writes the asset path a tree holds for a reference to `target` holding `handle` (AssetStore::ReferencePath) into `path`, as much as fits.",
+      "returns": {
+        "type": "std::int32_t",
+        "kind": "i32",
+        "doc": "The path's whole length in chars, so a result larger than the span says how large a span would hold it; zero for an empty or stale handle, or an asset with no path (added with no name)."
+      },
+      "parameters": [
+        {
+          "name": "target",
+          "type": "std::string_view",
+          "kind": "string"
+        },
+        {
+          "name": "handle",
+          "type": "const Fenrir::ScriptAssetHandle*",
+          "kind": "pointer",
+          "pointee": "Fenrir::ScriptAssetHandle",
+          "pointeeKind": "struct",
+          "const": true
+        },
+        {
+          "name": "path",
+          "type": "char16_t*",
+          "kind": "pointer",
+          "pointee": "char16_t",
+          "pointeeKind": "char16"
+        },
+        {
+          "name": "capacity",
+          "type": "std::int32_t",
+          "kind": "i32"
+        }
+      ]
+    },
+    {
+      "name": "FindReference",
+      "namespace": "Fenrir::AssetsNatives",
+      "source": "../src/AssetsScripting.cpp",
+      "state": "Fenrir::AssetsScripting",
+      "doc": "Finds the loaded asset a reference to `target` holding the asset path `path` names (AssetStore::FindReference), loading nothing and adding no owner.",
+      "returns": {
+        "type": "bool",
+        "kind": "bool",
+        "doc": "Whether the store has it loaded."
+      },
+      "parameters": [
+        {
+          "name": "target",
+          "type": "std::string_view",
+          "kind": "string"
+        },
+        {
+          "name": "path",
+          "type": "std::string_view",
+          "kind": "string"
+        },
+        {
+          "name": "handle",
+          "type": "Fenrir::ScriptAssetHandle*",
+          "kind": "pointer",
+          "pointee": "Fenrir::ScriptAssetHandle",
+          "pointeeKind": "struct",
+          "output": true,
+          "doc": "The asset's handle, of no stated kind; the empty handle when none is loaded."
+        }
+      ]
     }
   ]
 }

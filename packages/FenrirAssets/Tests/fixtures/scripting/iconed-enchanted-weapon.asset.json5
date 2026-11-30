@@ -1,0 +1,13 @@
+// An AssetsScriptFixture.EnchantedWeapon whose two handles are set: its icon an image, and the weapon it upgrades to
+// another data asset, a plain WeaponData.
+{
+  format: 1,
+  type: "AssetsScriptFixture.EnchantedWeapon",
+  version: 1,
+  data: {
+    displayName: "Sunblade",
+    icon: "fourbytwo.png",
+    upgradesTo: "data/weapon.asset.json5",
+    Enchantment: "light",
+  },
+}

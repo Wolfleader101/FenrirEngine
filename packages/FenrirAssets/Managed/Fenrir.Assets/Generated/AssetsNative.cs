@@ -463,4 +463,25 @@ internal static unsafe partial class AssetsNative
     /// </returns>
     [NativeFunction]
     public static partial bool SaveDataAssetTo(in NativeAssetHandle handle, ReadOnlySpan<char> path);
+
+    /// <summary>
+    /// Writes the asset path a tree holds for a reference to `target` holding `handle` (AssetStore::ReferencePath) into
+    /// `path`, as much as fits.
+    /// </summary>
+    /// <returns>
+    /// The path's whole length in chars, so a result larger than the span says how large a span would hold it; zero for
+    /// an empty or stale handle, or an asset with no path (added with no name).
+    /// </returns>
+    [NativeFunction]
+    public static partial int ReferencePath(ReadOnlySpan<char> target, in NativeAssetHandle handle, Span<char> path);
+
+    /// <summary>
+    /// Finds the loaded asset a reference to `target` holding the asset path `path` names (AssetStore::FindReference),
+    /// loading nothing and adding no owner.
+    /// </summary>
+    /// <param name="handle">The asset's handle, of no stated kind; the empty handle when none is loaded.</param>
+    /// <returns>Whether the store has it loaded.</returns>
+    [NativeFunction]
+    public static partial bool FindReference(ReadOnlySpan<char> target, ReadOnlySpan<char> path,
+                                             out NativeAssetHandle handle);
 }

@@ -1,4 +1,6 @@
 using System.ComponentModel;
+using System.Runtime.CompilerServices;
+using System.Runtime.Loader;
 
 namespace Fenrir.Scripting;
 
@@ -10,14 +12,18 @@ namespace Fenrir.Scripting;
 /// holder's, and the store sees nothing until <c>Assets.Replace</c>.
 /// </summary>
 /// <remarks>
-/// Emptied whenever a script generation stops (<see cref="DataAssetCodecs.Forget"/>), so no instance of a script's class
-/// keeps its collectible assembly alive, and the next read materialises from the store's kept tree.
+/// Emptied whenever a script generation stops, so no instance of a script's class keeps its collectible assembly alive,
+/// and the next read materialises from the store's kept tree: by <see cref="DataAssetCodecs.Forget"/>, which a script's
+/// generated <c>DataAssetTable</c> calls, and as the collectible load context of any cached instance's class unloads,
+/// for a script whose only data asset classes are generated ones of C++ types and so has no table.
 /// </remarks>
 [EditorBrowsable(EditorBrowsableState.Never)]
 public static class DataAssetCache
 {
     private static readonly object s_lock = new();
     private static readonly Dictionary<(uint Index, uint Generation), Entry> s_entries = new();
+    // The collectible load contexts whose unloading empties the cache, held weakly so the cache keeps none alive.
+    private static readonly ConditionalWeakTable<AssemblyLoadContext, object> s_watched = new();
 
     /// <summary>A cached instance and the revision of the tree it was read from, or written as.</summary>
     public readonly record struct Entry(uint Revision, object Value);
@@ -33,6 +39,9 @@ public static class DataAssetCache
     public static void Set(uint index, uint generation, uint revision, object value)
     {
         ArgumentNullException.ThrowIfNull(value);
+        if (AssemblyLoadContext.GetLoadContext(value.GetType().Assembly) is { IsCollectible: true } context &&
+            s_watched.TryAdd(context, s_lock))
+            context.Unloading += static _ => Clear();
         lock (s_lock)
             s_entries[(index, generation)] = new Entry(revision, value);
     }

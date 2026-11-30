@@ -257,7 +257,8 @@ Where each part lives (ADR-0083):
   - `IDataAsset` and the attributes;
   - `TreeNode`, with its reader and writer;
   - `DataAssetCodecs` and the generation cache;
-  - the generic `Load<T>` routing, `TryGet<T>`, `Replace<T>` and `Add<T>`;
+  - the generic `Load<T>` routing, `TryGet<T>`, `Replace<T>`, `Add<T>` and `Save<T>`;
+  - the tree reference resolver over the reference natives;
   - the facade's defaulted-parent overloads;
   - the C++ side: the tree-backed record, the description arena and `Unregister`.
 - No per-type hand-written mapping (ADR-0083).
@@ -352,4 +353,7 @@ How the tickets stack:
 - **`FindInInstance`** (the user, 2026-11-28). It becomes a public `AssetStore` door, rather than the `InstanceResult` map being crossed.
 - **Result structs.** These are new flat `ScriptSceneLoadResult`, `ScriptSceneSaveResult` and `ScriptInstanceResult` types, since the C++ results hold vectors, maps and a `Scene*`. They carry status and counts, but not the roots list or the diagnostics.
 - **The fixed-string forms.** `[FixedString]` takes both a `fixed byte` buffer and an `[InlineArray]` byte struct, since mirrors use either. Component offsets are measured at run time.
+- **`Save` from C#** (ticket 07). The data asset natives take the kind-neutral handle, which is `internal`, so `Assets.Save` is hand-written over `SaveDataAsset` and `SaveDataAssetTo` rather than a `@facade` mark, as `Load<T>`, `Unload` and `IsValid` are.
+- **`TryGet<T>` of a subtype record** (ticket 07). A miss asks `DataAssetType` for the record's type and materialises that type's class when it is a `T`, so a `TryGet<Base>` then `Replace` keeps a subtype's own fields.
+- **The reference resolver** (the user, 2026-11-30, in ticket 07). Fenrir.Assets installs `TreeReferences.Resolver` over two natives and two public `AssetStore` doors, `ReferencePath(target, reference)` and `FindReference(target, path)`, which loads nothing and adds no owner. So a C# codec writes a handle as its target's path and reads it back, and an unchanged `Replace` keeps every reference.
 - **Metadata attribute names.** They take the commands' names (`[DisplayName]` for `@display`, `[ReadOnly]` for `@readonly`) and live in `Fenrir.Scripting`, so a script that also imports `System.ComponentModel` qualifies them.

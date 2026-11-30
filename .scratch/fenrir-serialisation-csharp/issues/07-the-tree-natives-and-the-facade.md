@@ -7,7 +7,10 @@
   - `DataAssetTree`, which returns bytes only when the revision moved, and follows `GetShaderParameter`'s length rule
   - `ReplaceDataAsset`
   - `AddDataAsset`
-  - both `SaveDataAsset`s, as `@facade Assets.Save`
+  - both `SaveDataAsset`s (the second `SaveDataAssetTo`), behind a hand-written `Assets.Save`
+  - `DataAssetType`, the record's type name, so a miss materialises the record's own class
+  - `ReferencePath` and `FindReference`, behind Fenrir.Assets' tree reference resolver
+- **The reference resolver** (the user, 2026-11-30). Fenrir.Assets installs `TreeReferences.Resolver` from a module initialiser, over two new `AssetStore` doors: `ReferencePath(target, reference)`, the path a save writes, and `FindReference(target, path)`, a loaded asset by path, loading nothing and adding no owner. `AssetStore::AssetKindTargets()` gives the kinds' canonical names, which the extension's `assetKinds` lists.
 - **The facade:**
   - `Assets.Load<T>` routes a `T` that `DataAssetCodecs` holds to `LoadDataAsset`.
   - `Assets.TryGet<T>` uses the generation cache, keyed by handle and revision, with one native call per check.
@@ -19,7 +22,7 @@
 
 **Blocked by:** 02, 05, 06.
 
-**Touches:** `packages/FenrirAssets/Scripting/` (`src/AssetsScripting.cpp`, its binding configuration and `.api.toml`, `Managed/Fenrir.Assets/` hand-written parts, `Tests/` (fixture, `NoOps.cpp`, the end-to-end tests))
+**Touches:** `packages/FenrirAssets/include/FenrirAssets/AssetStore.hpp` and `src/AssetStore.cpp` (the reference doors), `packages/FenrirScripting/Managed/Fenrir.Scripting/` (`DataAssetCache`), `packages/FenrirAssets/Scripting/` (`src/AssetsScripting.cpp`, its binding configuration and `.api.toml`, `Managed/Fenrir.Assets/` hand-written parts, `Tests/` (fixture, `NoOps.cpp`, the end-to-end tests))
 
 **Status:** resolved
 
@@ -27,3 +30,4 @@
 - [x] A `Replace` from C# is seen from C++ as a revision bump and a changed tree.
 - [x] `Add`, then `Save`, then `Load` round-trips, and an unchanged `TryGet`–`Replace`–`Save` writes back byte-identical.
 - [x] A cache hit is one native call with no copy, and the no-op tests pass.
+- [x] A fixture with `WeaponData.icon` and `upgradesTo` set keeps both references through `TryGet`–`Replace`–`Save`, written back byte-identical.

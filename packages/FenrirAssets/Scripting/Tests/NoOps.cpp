@@ -151,6 +151,22 @@ namespace
                                                "AssetsTest::WeaponData"sv, ScriptAssetOwner::App, out);
                  });
              }},
+            {"AssetsNative.ReferencePath",
+             {},
+             [](Testing::NativeCallHarness& harness) {
+                 const ScriptAssetHandle image{0, 1};
+                 char16_t path[16] = {};
+                 return harness.Call<std::int32_t>("AssetsNative.ReferencePath", "Fenrir::Image"sv, &image, path, 16) ==
+                            0 &&
+                        path[0] == u'\0';
+             }},
+            {"AssetsNative.FindReference",
+             {},
+             [](Testing::NativeCallHarness& harness) {
+                 return ReadsNothing<ScriptAssetHandle>([&](ScriptAssetHandle* out) {
+                     return harness.Call<bool>("AssetsNative.FindReference", "Fenrir::Image"sv, "fourbytwo.png"sv, out);
+                 });
+             }},
             {"AssetsNative.AddDataAsset",
              {},
              [](Testing::NativeCallHarness& harness) {
@@ -594,4 +610,36 @@ TEST_CASE("A data asset load of a type that is no data asset type, and an empty 
         INFO("An empty tree did not warn once in a debug build (never in a release build), though given twice");
         REQUIRE(harness.WarnedOnce("AssetsNative.AddDataAsset", AssetsScripting::NoTree));
     }
+}
+
+TEST_CASE("A reference to nothing loaded, or a stale one, is no path and no handle, and warns nothing",
+          "[assets][scripting][noops]")
+{
+    Testing::NativeCallHarness harness({Assets::ScriptingExtension()});
+    Assets installed = InstallAssets(harness);
+    const Handles stale = StaleHandles(installed.Store());
+    {
+        const ScriptAssetHandle image = Generic(stale.image);
+        char16_t path[16] = {};
+        INFO("A stale image reference gave a path");
+        REQUIRE(harness.Call<std::int32_t>("AssetsNative.ReferencePath", "Fenrir::Image"sv, &image, path, 16) == 0);
+    }
+    {
+        const bool foundNothing = ReadsNothing<ScriptAssetHandle>([&](ScriptAssetHandle* out) {
+            return harness.Call<bool>("AssetsNative.FindReference", "Fenrir::Image"sv, "fourbytwo.png"sv, out);
+        });
+        INFO("An image the store has not loaded was found");
+        REQUIRE(foundNothing);
+    }
+    {
+        const AssetHandle<Image> loaded = installed.Store().Load<Image>("fourbytwo.png", AssetOwner::App()).handle;
+        ScriptAssetHandle found{};
+        INFO("The image, once loaded, was not found by its path");
+        REQUIRE(harness.Call<bool>("AssetsNative.FindReference", "Fenrir::Image"sv, "fourbytwo.png"sv, &found));
+        REQUIRE(found.index == loaded.index);
+        REQUIRE(found.generation == loaded.generation);
+    }
+    INFO("A reference to nothing is a tree's null, which neither native warns of");
+    REQUIRE(harness.Warnings("AssetsNative.ReferencePath", AssetResolve::StaleHandle("image")) == 0);
+    REQUIRE(harness.Warnings("AssetsNative.FindReference", AssetResolve::NoStore) == 0);
 }

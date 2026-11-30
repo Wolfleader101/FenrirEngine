@@ -37,6 +37,11 @@ namespace
     // The fixture file, under FenrirAssets' test fixtures.
     constexpr std::string_view WeaponFile = "scripting/enchanted-weapon.asset.json5";
 
+    // A fixture file whose handles are set: its icon is IconFile, and it upgrades to UpgradeFile.
+    constexpr std::string_view IconedWeaponFile = "scripting/iconed-enchanted-weapon.asset.json5";
+    constexpr std::string_view IconFile = "fourbytwo.png";
+    constexpr std::string_view UpgradeFile = "data/weapon.asset.json5";
+
     // What C# reads of the fixture file, as EnchantedWeaponCalls.Summary joins it.
     constexpr std::string_view WeaponSummary = "Frostbrand|blade,cold|30|frost|3,2,1|1.5";
 
@@ -53,8 +58,8 @@ namespace
         return {std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>()};
     }
 
-    // An asset root of the test's own in the system's temporary directory, holding a copy of the fixture file, removed
-    // with everything in it when the test ends, so a save never writes into the fixtures.
+    // An asset root of the test's own in the system's temporary directory, holding a copy of each fixture file the
+    // tests load, removed with everything in it when the test ends, so a save never writes into the fixtures.
     class TempRoot
     {
       public:
@@ -64,8 +69,12 @@ namespace
             m_root = std::filesystem::temp_directory_path() /
                      std::format("FenrirAssetsScriptingTest-{}-{}",
                                  std::chrono::steady_clock::now().time_since_epoch().count(), made++);
-            std::filesystem::create_directories(m_root / "scripting");
-            std::filesystem::copy_file(std::filesystem::path(FENRIR_ASSETS_FIXTURES) / WeaponFile, m_root / WeaponFile);
+            for (const std::string_view file : {WeaponFile, IconedWeaponFile, IconFile, UpgradeFile})
+            {
+                const std::filesystem::path copy = m_root / file;
+                std::filesystem::create_directories(copy.parent_path());
+                std::filesystem::copy_file(std::filesystem::path(FENRIR_ASSETS_FIXTURES) / file, copy);
+            }
         }
         TempRoot(const TempRoot&) = delete;
         TempRoot& operator=(const TempRoot&) = delete;
@@ -84,10 +93,10 @@ namespace
         std::filesystem::path m_root;
     };
 
-    // Loads the fixture file from C# for the app, requiring a handle, which the app frees as it ends.
-    DataAssetHandle LoadWeapon(AssetsScriptingApp& test)
+    // Loads `file` from C# for the app, requiring a handle, which the app frees as it ends.
+    DataAssetHandle LoadWeapon(AssetsScriptingApp& test, std::string_view file = WeaponFile)
     {
-        const auto bits = test.Call<std::uint64_t>(WeaponCallsType, "Load", WeaponFile, appOwner);
+        const auto bits = test.Call<std::uint64_t>(WeaponCallsType, "Load", file, appOwner);
         INFO("C#'s Assets.Load<EnchantedWeapon> did not load the fixture file");
         REQUIRE(bits != 0);
         return test.Hold(DataHandle(bits));
@@ -99,7 +108,7 @@ namespace
     }
 
     // The value tree the store holds of `handle`.
-    Serialisation::Value TreeOf(AssetStore& store, DataAssetHandle handle)
+    Serialisation::Value DecodedTreeOf(AssetStore& store, DataAssetHandle handle)
     {
         const std::optional<DataTree> tree = store.DataAssetTree(handle);
         {
@@ -117,7 +126,10 @@ namespace
     // A number of the tree, whatever its width.
     double NumberOf(const Serialisation::Value& value)
     {
-        REQUIRE(value.Kind() == Serialisation::ValueKind::Number);
+        {
+            INFO("The tree's value is not a number");
+            REQUIRE(value.Kind() == Serialisation::ValueKind::Number);
+        }
         const Serialisation::Number& number = value.AsNumber();
         switch (number.Width())
         {
@@ -217,7 +229,7 @@ TEST_CASE("A Replace from C# is seen from C++ as a revision bump and a changed t
         INFO("The replace should change the store's tree");
         REQUIRE(test.Store().DataAssetTree(weapon)->bytes != treeBefore);
     }
-    const Serialisation::Value tree = TreeOf(test.Store(), weapon);
+    const Serialisation::Value tree = DecodedTreeOf(test.Store(), weapon);
     const Serialisation::Object& fields = tree.AsObject();
     {
         INFO("The store's tree should hold C#'s name, power and charges");
@@ -315,4 +327,69 @@ TEST_CASE("A load from C# of a file whose type is not the one asked for gives th
     INFO("A plain WeaponData loaded as an EnchantedWeapon");
     REQUIRE(test.Call<std::uint64_t>(WeaponCallsType, "LoadAsSubtype", std::string_view("data/weapon.asset.json5")) ==
             0);
+}
+
+TEST_CASE("A C# data asset's references read as the store's handles, and an unchanged TryGet, Replace and Save keeps "
+          "them byte for byte",
+          "[assets][scripting][data-assets]")
+{
+    const TempRoot root;
+    AssetsScriptingApp test(root.Path());
+    const DataAssetHandle weapon = LoadWeapon(test, IconedWeaponFile);
+    const AssetsTest::WeaponData* base = test.Store().TryGet(weapon.As<AssetsTest::WeaponData>());
+    {
+        INFO("The store did not load the weapon's icon and the weapon it upgrades to");
+        REQUIRE(base != nullptr);
+        REQUIRE(test.Store().IsValid(base->icon));
+        REQUIRE(test.Store().IsValid(base->upgradesTo));
+    }
+    {
+        INFO("C# should read each reference as the handle the store holds");
+        REQUIRE(test.Text(WeaponCallsType, "References", BitsOf(weapon)) ==
+                std::to_string(BitsOf(base->icon)) + "|" + std::to_string(BitsOf(base->upgradesTo)));
+    }
+
+    const std::vector<std::byte> treeBefore = test.Store().DataAssetTree(weapon)->bytes;
+    {
+        INFO("C++ could not save the asset");
+        REQUIRE(test.Store().SaveDataAsset(weapon).status == SaveStatus::Succeeded);
+    }
+    const std::filesystem::path file = root.Path() / IconedWeaponFile;
+    const std::string saved = ReadFile(file);
+    {
+        INFO("C#'s unchanged TryGet, Replace and Save did not all succeed");
+        REQUIRE(test.Call<bool>(WeaponCallsType, "ReplaceUnchangedAndSave", BitsOf(weapon)));
+    }
+    {
+        INFO("C#'s Replace should give the store the tree it held, references included");
+        REQUIRE(test.Store().DataAssetTree(weapon)->bytes == treeBefore);
+    }
+    {
+        INFO("C#'s save should write the bytes C++'s did, each reference as its path");
+        REQUIRE(ReadFile(file) == saved);
+    }
+    const Serialisation::Value tree = DecodedTreeOf(test.Store(), weapon);
+    INFO("The store's tree should name the icon and the upgrade by their paths");
+    REQUIRE(tree.AsObject().Find("icon") != nullptr);
+    REQUIRE(tree.AsObject().Find("icon")->AsString() == IconFile);
+    REQUIRE(tree.AsObject().Find("upgradesTo") != nullptr);
+    REQUIRE(tree.AsObject().Find("upgradesTo")->AsString() == UpgradeFile);
+}
+
+TEST_CASE("A reference C# adds is written as its target's path", "[assets][scripting][data-assets]")
+{
+    const TempRoot root;
+    AssetsScriptingApp test(root.Path());
+    const DataAssetHandle iconed = LoadWeapon(test, IconedWeaponFile);
+    const DataAssetHandle plain = LoadWeapon(test);
+    {
+        INFO("C# could not give the plain weapon the iconed one's icon and upgrade");
+        REQUIRE(test.Call<bool>(WeaponCallsType, "CopyReferences", BitsOf(iconed), BitsOf(plain)));
+    }
+    const Serialisation::Value tree = DecodedTreeOf(test.Store(), plain);
+    INFO("The store's tree of the plain weapon should name the icon and the upgrade by their paths");
+    REQUIRE(tree.AsObject().Find("icon") != nullptr);
+    REQUIRE(tree.AsObject().Find("icon")->AsString() == IconFile);
+    REQUIRE(tree.AsObject().Find("upgradesTo") != nullptr);
+    REQUIRE(tree.AsObject().Find("upgradesTo")->AsString() == UpgradeFile);
 }

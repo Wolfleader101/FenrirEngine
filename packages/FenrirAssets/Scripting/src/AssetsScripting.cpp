@@ -1149,6 +1149,54 @@ namespace Fenrir
             AssetStore* store = ResolveData(guard, *handle);
             return store != nullptr && store->SaveDataAsset(DataHandleOf(*handle), path).status != SaveStatus::Failed;
         }
+
+        // The reference natives, behind Fenrir.Assets' tree reference resolver (StoreReferences.cs): how C#'s codecs
+        // write an AssetHandle<T> field as the asset path a tree holds, and read it back (ADR-0076, ADR-0083). A
+        // reference names its target by canonical name, an asset kind's (`Fenrir::Image`) or a data asset type's. An
+        // empty, stale or unknown reference is a tree's `null`, not a mistake, so neither native warns of one.
+
+        /**
+         * @brief Writes the asset path a tree holds for a reference to `target` holding `handle`
+         * (AssetStore::ReferencePath) into `path`, as much as fits.
+         * @return The path's whole length in chars, so a result larger than the span says how large a span would hold
+         * it; zero for an empty or stale handle, or an asset with no path (added with no name).
+         */
+        std::int32_t ReferencePath(const CallContext& context, AssetsScripting& assets, std::string_view target,
+                                   const ScriptAssetHandle* handle, char16_t* path, std::int32_t capacity)
+        {
+            const NativeGuard guard(context, assets.warnings);
+            const AssetStore* store = StoreFor(guard);
+            if (store == nullptr)
+            {
+                return 0;
+            }
+            const std::optional<std::string> found = store->ReferencePath(target, {handle->index, handle->generation});
+            return found ? WriteText(path, capacity, Utf8ToUtf16(*found)) : 0;
+        }
+
+        /**
+         * @brief Finds the loaded asset a reference to `target` holding the asset path `path` names
+         * (AssetStore::FindReference), loading nothing and adding no owner.
+         * @param[out] handle The asset's handle, of no stated kind; the empty handle when none is loaded.
+         * @return Whether the store has it loaded.
+         */
+        bool FindReference(const CallContext& context, AssetsScripting& assets, std::string_view target,
+                           std::string_view path, ScriptAssetHandle* handle)
+        {
+            const NativeGuard guard(context, assets.warnings);
+            const AssetStore* store = StoreFor(guard);
+            if (store == nullptr)
+            {
+                return false;
+            }
+            const std::optional<ReferenceValue> found = store->FindReference(target, path);
+            if (!found)
+            {
+                return false;
+            }
+            *handle = {found->index, found->generation};
+            return true;
+        }
     } // namespace AssetsNatives
 
     Fenrir::ScriptingExtension Assets::ScriptingExtension()
@@ -1157,9 +1205,8 @@ namespace Fenrir
         // What admission asks of the store for a script's C# data asset types (ADR-0083): which reference targets name
         // an asset kind (the target a description names each kind's handle by), and whether a live record still holds
         // a type a generation's end would unregister.
-        extension.assetKinds = {"Fenrir::Mesh",         "Fenrir::Image",    "Fenrir::Material", "Fenrir::Shader",
-                                "Fenrir::Model",        "Fenrir::Skeleton", "Fenrir::Clip",     "Fenrir::BoneMask",
-                                "Fenrir::InstanceList", "Fenrir::Font"};
+        const std::span<const std::string_view> kinds = AssetStore::AssetKindTargets();
+        extension.assetKinds.assign(kinds.begin(), kinds.end());
         extension.typeHeld = [](App& app, std::string_view typeName) -> std::optional<std::string> {
             const AssetStore* store = app.TryGetResource<AssetStore>();
             return store != nullptr ? store->TypeHeld(typeName) : std::nullopt;

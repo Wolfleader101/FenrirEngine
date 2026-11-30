@@ -75,6 +75,8 @@ namespace Fenrir::Generated
                 Fenrir::NativeFunction::Make<&Fenrir::ZeroingOutputs<&Fenrir::AssetsNatives::AddDataAsset, 7>::Call>("Fenrir.Assets.AssetsNative.AddDataAsset"),
                 Fenrir::NativeFunction::Make<&Fenrir::AssetsNatives::SaveDataAsset>("Fenrir.Assets.AssetsNative.SaveDataAsset"),
                 Fenrir::NativeFunction::Make<&Fenrir::AssetsNatives::SaveDataAssetTo>("Fenrir.Assets.AssetsNative.SaveDataAssetTo"),
+                Fenrir::NativeFunction::Make<&Fenrir::AssetsNatives::ReferencePath>("Fenrir.Assets.AssetsNative.ReferencePath"),
+                Fenrir::NativeFunction::Make<&Fenrir::ZeroingOutputs<&Fenrir::AssetsNatives::FindReference, 4>::Call>("Fenrir.Assets.AssetsNative.FindReference"),
             };
         }
     } // namespace
