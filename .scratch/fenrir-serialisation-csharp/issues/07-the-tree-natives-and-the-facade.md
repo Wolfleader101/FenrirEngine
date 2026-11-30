@@ -21,9 +21,9 @@
 
 **Touches:** `packages/FenrirAssets/Scripting/` (`src/AssetsScripting.cpp`, its binding configuration and `.api.toml`, `Managed/Fenrir.Assets/` hand-written parts, `Tests/` (fixture, `NoOps.cpp`, the end-to-end tests))
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] A fixture `.asset.json5` of the C# type loads and reads from C#, and C++ `TryGet<WeaponData>` reads its base.
-- [ ] A `Replace` from C# is seen from C++ as a revision bump and a changed tree.
-- [ ] `Add`, then `Save`, then `Load` round-trips, and an unchanged `TryGet`–`Replace`–`Save` writes back byte-identical.
-- [ ] A cache hit is one native call with no copy, and the no-op tests pass.
+- [x] A fixture `.asset.json5` of the C# type loads and reads from C#, and C++ `TryGet<WeaponData>` reads its base.
+- [x] A `Replace` from C# is seen from C++ as a revision bump and a changed tree.
+- [x] `Add`, then `Save`, then `Load` round-trips, and an unchanged `TryGet`–`Replace`–`Save` writes back byte-identical.
+- [x] A cache hit is one native call with no copy, and the no-op tests pass.
