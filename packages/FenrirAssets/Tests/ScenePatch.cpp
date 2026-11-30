@@ -900,7 +900,9 @@ TEST_CASE("A scene patch matches an entity the file added inside an instance by 
     INFO("the latch loads under the crate's lid");
     REQUIRE(ParentOf(latch) == lid);
 
-    root.Write(YardPath, yard("4"));
+    // Each rewrite changes the file's size: the watch's stamp is its modification time and size, and two rewrites of
+    // one size can share a modification time on a fast disk, so the second would go unseen.
+    root.Write(YardPath, yard("4.5"));
     RunFrames(test, 2);
     root.Write(YardPath, yard("5"));
     RunFrames(test, 2);
