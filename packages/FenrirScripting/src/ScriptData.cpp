@@ -2,8 +2,10 @@
 
 #include "ScriptComponents.hpp"
 
+#include "FenrirLogger/ILogger.hpp"
 #include "FenrirTypes/TypeRegistry.hpp"
 
+#include <algorithm>
 #include <functional>
 #include <optional>
 #include <string>
@@ -346,7 +348,14 @@ namespace Fenrir::Detail
             return described;
         }
         auto dataAssets = std::make_unique<ScriptDataAssets>();
-        if (auto described = dataAssets->Build(report, types, m_store); !described.Succeeded())
+        // A type an earlier generation kept, since live data held it, gives its name to this generation's type of that
+        // name, as a reload that changes a type's shape must (ADR-0083).
+        const ScriptDataAssets::Replaceable replaceable = [this](const TypeDescription& registered) {
+            return std::ranges::any_of(m_strandedDataAssets, [&](const std::unique_ptr<ScriptDataAssets>& kept) {
+                return kept->Find(registered.name) == &registered;
+            });
+        };
+        if (auto described = dataAssets->Build(report, types, m_store, replaceable); !described.Succeeded())
         {
             return described;
         }
@@ -382,11 +391,38 @@ namespace Fenrir::Detail
             Forget();
             return described;
         }
-        // After the components: a data asset's field may hold one.
-        if (auto described = m_dataAssets->Register(types, app, table.upgrade); !described.Succeeded())
+        // After the components: a data asset's field may hold one. The kept types it takes the place of go first.
+        std::vector<std::string> replaced;
+        if (auto released = ReleaseKept(types, replaced); !released.Succeeded())
         {
             Forget();
+            return released;
+        }
+        if (auto described = m_dataAssets->Register(types, app, table.upgrade); !described.Succeeded())
+        {
+            RestoreKept(types);
+            Forget();
             return described;
+        }
+        // Their data moves onto the new descriptions, so the old ones are free to go with their arenas.
+        m_released.clear();
+        if (!replaced.empty())
+        {
+            app.Logger()->Info("Scripting: the C# data asset type(s) {} changed; their kept data is read again as the "
+                               "new type(s).",
+                               [&] {
+                                   std::string names;
+                                   for (const std::string& name : replaced)
+                                   {
+                                       names += (names.empty() ? "'" : ", '") + name + "'";
+                                   }
+                                   return names;
+                               }());
+            m_store.Replaced(app, replaced);
+            const ScriptDataAssets::Held held = [this](std::string_view name) { return m_store.Held(*m_app, name); };
+            std::erase_if(m_strandedDataAssets, [&](const std::unique_ptr<ScriptDataAssets>& kept) {
+                return kept->Unregister(types, app, held);
+            });
         }
         // Everything checks out and is registered, so from here the new generation is kept.
         for (auto& pass : passes)
@@ -410,6 +446,46 @@ namespace Fenrir::Detail
             pass.Commit();
         }
         return Succeeded();
+    }
+
+    Result ScriptData::ReleaseKept(TypeRegistry& types, std::vector<std::string>& replaced)
+    {
+        // Holders before what they hold: the new generation's names in reverse of the order they register in.
+        const std::vector<std::string_view> names = m_dataAssets->Names();
+        for (auto name = names.rbegin(); name != names.rend(); ++name)
+        {
+            for (const auto& kept : m_strandedDataAssets)
+            {
+                const TypeDescription* old = kept->Find(*name);
+                if (old == nullptr)
+                {
+                    continue;
+                }
+                const bool dataAsset = old->role == Role::DataAsset;
+                if (!kept->Release(types, *name))
+                {
+                    RestoreKept(types);
+                    return Failed("The script defines '" + std::string(*name) +
+                                  "', but the engine keeps a type of that name from an earlier script generation, "
+                                  "which another kept type still extends or holds.");
+                }
+                m_released.emplace_back(kept.get(), std::string(*name));
+                if (dataAsset)
+                {
+                    replaced.emplace_back(*name);
+                }
+            }
+        }
+        return Succeeded();
+    }
+
+    void ScriptData::RestoreKept(TypeRegistry& types)
+    {
+        for (auto at = m_released.rbegin(); at != m_released.rend(); ++at)
+        {
+            at->first->Restore(types, at->second);
+        }
+        m_released.clear();
     }
 
     ScriptData::~ScriptData()

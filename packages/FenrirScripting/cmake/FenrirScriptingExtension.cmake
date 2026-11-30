@@ -174,8 +174,12 @@ function(fenrir_scripting_extension pkg)
     endif()
 endfunction()
 
+# Builds a package's fixture script assembly. With V2, also "version 2" of it in the same command, so the two builds
+# never run side by side: the same sources with VARIANT2 defined (-p:FixtureVariant=2, which the fixture's project turns
+# into the constant), the "new build" a reload test swaps in, named to the package's tests in
+# FENRIR_TEST_<PKG>_FIXTURE_V2. Call it after fenrir_scripting_tests.
 function(fenrir_script_fixture pkg)
-    cmake_parse_arguments(PARSE_ARGV 1 arg "" "" "USES")
+    cmake_parse_arguments(PARSE_ARGV 1 arg "V2" "" "USES")
     string(TOUPPER "${pkg}" PKG)
     string(TOLOWER "${pkg}" pkg_lower)
     set(fixture_dir "${CMAKE_CURRENT_BINARY_DIR}/fixture")
@@ -192,16 +196,31 @@ function(fenrir_script_fixture pkg)
         list(APPEND depends Fenrir${contract}Contract "${contract_dll}")
     endforeach()
 
+    set(outputs "${fixture_dir}/Fenrir.${pkg}ScriptFixture.dll")
+    set(v2_build "")
+    if(arg_V2)
+        set(v2_dir "${CMAKE_CURRENT_BINARY_DIR}/fixture-v2")
+        list(APPEND outputs "${v2_dir}/Fenrir.${pkg}ScriptFixture.dll")
+        set(v2_build COMMAND "${IRIS_DOTNET_EXECUTABLE}" build
+            "${CMAKE_CURRENT_SOURCE_DIR}/Fixture/Fenrir.${pkg}ScriptFixture.csproj"
+            --configuration Release --output "${v2_dir}" -nologo -v:q ${properties} -p:FixtureVariant=2
+            "-p:BaseIntermediateOutputPath=${CMAKE_CURRENT_BINARY_DIR}/fixture-v2-obj/")
+    endif()
     add_custom_command(
-        OUTPUT "${fixture_dir}/Fenrir.${pkg}ScriptFixture.dll"
+        OUTPUT ${outputs}
         COMMAND "${IRIS_DOTNET_EXECUTABLE}" build "${CMAKE_CURRENT_SOURCE_DIR}/Fixture/Fenrir.${pkg}ScriptFixture.csproj"
             --configuration Release --output "${fixture_dir}" -nologo -v:q ${properties}
             "-p:BaseIntermediateOutputPath=${CMAKE_CURRENT_BINARY_DIR}/fixture-obj/"
+        ${v2_build}
         DEPENDS ${sources} "${CMAKE_CURRENT_SOURCE_DIR}/Fixture/Fenrir.${pkg}ScriptFixture.csproj" ${depends}
         COMMENT "Building the ${pkg_lower} scripting test fixture assembly"
         VERBATIM
     )
-    add_custom_target(Fenrir${pkg}ScriptFixture DEPENDS "${fixture_dir}/Fenrir.${pkg}ScriptFixture.dll")
+    add_custom_target(Fenrir${pkg}ScriptFixture DEPENDS ${outputs})
+    if(arg_V2 AND TEST Fenrir${pkg}Scripting)
+        set_property(TEST Fenrir${pkg}Scripting APPEND PROPERTY ENVIRONMENT
+            "FENRIR_TEST_${PKG}_FIXTURE_V2=${v2_dir}/Fenrir.${pkg}ScriptFixture.dll")
+    endif()
     add_dependencies(Fenrir${pkg}ScriptFixture Fenrir${pkg}Contract)
 endfunction()
 

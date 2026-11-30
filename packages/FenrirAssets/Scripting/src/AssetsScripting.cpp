@@ -1211,6 +1211,17 @@ namespace Fenrir
             const AssetStore* store = app.TryGetResource<AssetStore>();
             return store != nullptr ? store->TypeHeld(typeName) : std::nullopt;
         };
+        // And when a reload changes a kept type's shape, the store reads its kept trees again as the new type, so the
+        // next TryGet from C# materialises them in the new shape.
+        extension.typesReplaced = [](App& app, std::span<const std::string> typeNames) {
+            if (AssetStore* store = app.TryGetResource<AssetStore>())
+            {
+                for (const std::string& typeName : typeNames)
+                {
+                    (void)store->RebindType(typeName);
+                }
+            }
+        };
         return extension;
     }
 } // namespace Fenrir

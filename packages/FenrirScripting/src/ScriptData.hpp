@@ -94,7 +94,9 @@ namespace Fenrir::Detail
      * Its C# data asset types are described there too (ADR-0083), each as a tree-backed `data-asset` description in
      * the generation's ScriptDataAssets, with its upgraders bound to the script's `Upgrade`, all or nothing with the
      * rest of the report. Forget removes the upgraders, then unregisters the types, topmost first; a type the asset
-     * store's records still hold is kept, with a warning, until a later Forget finds it free.
+     * store's records still hold is kept, with a warning, until a later Forget finds it free, or a later generation
+     * takes its place: that generation's type of the name is registered instead, the store moves its records onto it
+     * (DataAssetStore::Replaced), and the kept one goes.
      */
     class ScriptData
     {
@@ -160,6 +162,13 @@ namespace Fenrir::Detail
         // Unregisters the generation's descriptions, and any a refusal left behind before.
         void ForgetTypes();
 
+        // Releases each kept type the new generation's data asset types take the place of, naming in `replaced` the
+        // data asset types among them. A refusal restores what it released.
+        [[nodiscard]] Iris::CallResult<void> ReleaseKept(TypeRegistry& types, std::vector<std::string>& replaced);
+
+        // Registers again what ReleaseKept released, the last first.
+        void RestoreKept(TypeRegistry& types);
+
         ComponentRegistry& m_registry;
         OwnedLayouts m_components;
         OwnedLayouts m_events;
@@ -177,5 +186,7 @@ namespace Fenrir::Detail
         // stay until it lets them go.
         std::vector<std::unique_ptr<ScriptTypes>> m_stranded;
         std::vector<std::unique_ptr<ScriptDataAssets>> m_strandedDataAssets;
+        // What ReleaseKept released while an admission registers, for its undo: the kept arena and the name.
+        std::vector<std::pair<ScriptDataAssets*, std::string>> m_released;
     };
 } // namespace Fenrir::Detail

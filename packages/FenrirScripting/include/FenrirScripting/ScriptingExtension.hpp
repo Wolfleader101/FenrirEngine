@@ -7,6 +7,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -409,6 +410,14 @@ namespace Fenrir
         using TypeHeld = std::function<std::optional<std::string>(App& app, std::string_view typeName)>;
 
         /**
+         * @brief Called once a new script generation has registered C# data asset types under the names of types an
+         * earlier one left registered because live data held them (ADR-0083): the extension moves that data onto the
+         * registry's new descriptions of `typeNames`, before the old ones are freed. No data may point at an old one
+         * once it returns.
+         */
+        using TypesReplaced = std::function<void(App& app, std::span<const std::string> typeNames)>;
+
+        /**
          * @brief Gives the extension its extension state: the object its native functions of the form
          * `R F(const CallContext&, State&, Args...)` receive. One state per extension; setting it again replaces it.
          * Scripting keeps it alive until it shuts down.
@@ -502,6 +511,13 @@ namespace Fenrir
          * store's check; any other gives none.
          */
         TypeHeld typeHeld;
+
+        /**
+         * @brief Moves what typeHeld kept onto the new descriptions when a reload changes a kept type's shape. Required
+         * with typeHeld: data it keeps that is never moved keeps the old type registered. The asset store's extension
+         * gives the store's rebind; any other gives none.
+         */
+        TypesReplaced typesReplaced;
 
       private:
         friend class Detail::ExtensionSet;

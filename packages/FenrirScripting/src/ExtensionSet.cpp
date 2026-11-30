@@ -146,6 +146,10 @@ namespace Fenrir::Detail
             {
                 set.m_typeHolders.push_back(std::move(extension.typeHeld));
             }
+            if (extension.typesReplaced)
+            {
+                set.m_typeReplacers.push_back(std::move(extension.typesReplaced));
+            }
         }
         return Result{Iris::CallStatus::Success, std::move(set), {}, false};
     }

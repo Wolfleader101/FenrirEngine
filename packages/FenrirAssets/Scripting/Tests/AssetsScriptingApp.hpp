@@ -117,8 +117,16 @@ namespace Fenrir::Testing
 
         // With its asset root `root`: a test's own, which a save may write into.
         explicit AssetsScriptingApp(std::filesystem::path root)
-            : ExtensionTestApp(FixtureFromEnvironment("FENRIR_TEST_ASSETS_FIXTURE"), {Assets::ScriptingExtension()},
-                               std::move(root))
+            : AssetsScriptingApp(
+                  FixtureConfig(FixtureFromEnvironment("FENRIR_TEST_ASSETS_FIXTURE"), {Assets::ScriptingExtension()}),
+                  std::move(root))
+        {
+        }
+
+        // With scripting from `config`, which must list assets' extension (a test's own copy of the fixture to
+        // reload, say), and the asset root `root`.
+        AssetsScriptingApp(const ScriptingConfig& config, std::filesystem::path root)
+            : ExtensionTestApp(config, std::move(root))
         {
             {
                 INFO("The data asset test package's types did not register");

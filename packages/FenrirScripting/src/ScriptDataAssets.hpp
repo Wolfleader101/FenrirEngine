@@ -54,6 +54,9 @@ namespace Fenrir::Detail
         std::vector<std::string> assetKinds;
         /** @brief The checks of whatever holds records of a type. */
         std::vector<ScriptingExtension::TypeHeld> typeHeld;
+        /** @brief What moves the records of a type onto its new description, when a generation takes a kept type's
+         * place. */
+        std::vector<ScriptingExtension::TypesReplaced> typesReplaced;
 
         /** @brief Whether `name` is an asset kind's canonical name. */
         [[nodiscard]] bool IsAssetKind(std::string_view name) const;
@@ -61,6 +64,10 @@ namespace Fenrir::Detail
         /** @brief Why live records in `app` hold the type named `name`, from the first check that says so; empty when
          * none. */
         [[nodiscard]] std::optional<std::string> Held(App& app, std::string_view name) const;
+
+        /** @brief Tells every holder that the data asset types named `names` have new descriptions in `app`'s registry.
+         */
+        void Replaced(App& app, std::span<const std::string> names) const;
     };
 
     /**
@@ -77,6 +84,12 @@ namespace Fenrir::Detail
       public:
         /** @brief Why a type may not be unregistered now; empty when it may. */
         using Held = std::function<std::optional<std::string>(std::string_view name)>;
+
+        /**
+         * @brief Whether a registered description is one a new script type of its name and role may take the place of:
+         * one an earlier generation kept, since live data held it (the reload of ADR-0083).
+         */
+        using Replaceable = std::function<bool(const TypeDescription& registered)>;
 
         ScriptDataAssets();
         ~ScriptDataAssets();
@@ -96,10 +109,31 @@ namespace Fenrir::Detail
          *   `store`'s asset kinds;
          * - upgrader versions that are not consecutive, each below the type's version, ending at the one below it.
          *
+         * A name a registered type holds is free when `replaceable` says that type, of the same role, is one this
+         * generation takes the place of; the caller releases it (Release) before Register.
+         *
          * @return success, or a diagnostic naming the type and, where there is one, the field
          */
         [[nodiscard]] Iris::CallResult<void> Build(const ScriptReport& report, const TypeRegistry& types,
-                                                   const DataAssetStore& store);
+                                                   const DataAssetStore& store, const Replaceable& replaceable = {});
+
+        /** @brief The canonical names of the descriptions Build made, in the order they register. */
+        [[nodiscard]] std::vector<std::string_view> Names() const;
+
+        /** @brief The description of this arena registered under `name` now; null when none is. */
+        [[nodiscard]] const TypeDescription* Find(std::string_view name) const;
+
+        /**
+         * @brief Unregisters the description registered under `name`, with any upgraders, whatever holds it: a new
+         * generation takes its place, and its holders move onto that one (DataAssetStore::Replaced) before this arena
+         * goes. The registry may still refuse, while another type extends it.
+         *
+         * @return Whether it went.
+         */
+        [[nodiscard]] bool Release(TypeRegistry& types, std::string_view name);
+
+        /** @brief Registers again the description named `name` that Release unregistered: a refusal's undo. */
+        void Restore(TypeRegistry& types, std::string_view name);
 
         /** @brief Whether a type `Build` made has upgraders, so the script must give `Upgrade`. */
         [[nodiscard]] bool HasUpgraders() const noexcept;
