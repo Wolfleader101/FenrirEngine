@@ -46,6 +46,9 @@ namespace Fenrir
         /** @brief Warned by GetShaderParameter when the index is past the shader's parameters: it does nothing. */
         static constexpr std::string_view NoParameter = "the shader has no parameter at that index, so it does nothing";
 
+        /** @brief Warned by ReplaceDataAsset and AddDataAsset when the tree's span is empty: they do nothing. */
+        static constexpr std::string_view NoTree = "the tree is empty, so it does nothing";
+
         /** @brief Where a native puts an asset: the store, and the owner C# named. */
         struct StoreAndOwner
         {

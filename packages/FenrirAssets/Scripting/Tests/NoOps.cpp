@@ -12,6 +12,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "AssetsScriptingState.hpp"
 #include "NativeCallHarness.hpp"
 
 #include <cstdint>
@@ -45,6 +46,8 @@ namespace
         AssetHandle<Image> image;
         AssetHandle<Material> material;
         AssetHandle<Shader> shader;
+        // A data asset's, as the data asset natives take one: of no stated type.
+        ScriptAssetHandle data;
     };
 
     // `handle` as the kind-generic natives take it.
@@ -140,6 +143,22 @@ namespace
                      return harness.Call<bool>("AssetsNative.AddImage", 1, 1, pixel, 4, ScriptAssetOwner::App, out);
                  });
              }},
+            {"AssetsNative.LoadDataAsset",
+             {},
+             [](Testing::NativeCallHarness& harness) {
+                 return ReadsNothing<ScriptAssetHandle>([&](ScriptAssetHandle* out) {
+                     return harness.Call<bool>("AssetsNative.LoadDataAsset", "data/weapon.asset.json5"sv,
+                                               "AssetsTest::WeaponData"sv, ScriptAssetOwner::App, out);
+                 });
+             }},
+            {"AssetsNative.AddDataAsset",
+             {},
+             [](Testing::NativeCallHarness& harness) {
+                 return ReadsNothing<ScriptAssetHandle>([&](ScriptAssetHandle* out) {
+                     return harness.Call<bool>("AssetsNative.AddDataAsset", "AssetsTest::WeaponData"sv, pixel, 4,
+                                               ScriptAssetOwner::App, ""sv, out);
+                 });
+             }},
         };
     }
 
@@ -154,6 +173,7 @@ namespace
         const AssetHandle<Image> image = handles.image;
         const AssetHandle<Material> material = handles.material;
         const AssetHandle<Shader> shader = handles.shader;
+        const ScriptAssetHandle data = handles.data;
         return {
             {"AssetsNative.Unload", "mesh",
              [=](Testing::NativeCallHarness& h) {
@@ -333,6 +353,32 @@ namespace
                  });
                  return wroteNothing && name[0] == u'\0';
              }},
+            {"AssetsNative.DataAssetTree", "data asset",
+             [=](Testing::NativeCallHarness& h) {
+                 std::uint8_t tree[16] = {};
+                 const bool wroteNothing = ReadsNothing<std::uint32_t>([&](std::uint32_t* revision) {
+                     return h.Call<std::int32_t>("AssetsNative.DataAssetTree", &data, std::uint32_t{0}, tree, 16,
+                                                 revision) != 0;
+                 });
+                 return wroteNothing && tree[0] == 0;
+             }},
+            {"AssetsNative.DataAssetType", "data asset",
+             [=](Testing::NativeCallHarness& h) {
+                 char16_t name[16] = {};
+                 return h.Call<std::int32_t>("AssetsNative.DataAssetType", &data, name, 16) == 0 && name[0] == u'\0';
+             }},
+            {"AssetsNative.ReplaceDataAsset", "data asset",
+             [=](Testing::NativeCallHarness& h) {
+                 return ReadsNothing<std::uint32_t>([&](std::uint32_t* revision) {
+                     return h.Call<bool>("AssetsNative.ReplaceDataAsset", &data, pixel, 4, revision);
+                 });
+             }},
+            {"AssetsNative.SaveDataAsset", "data asset",
+             [=](Testing::NativeCallHarness& h) { return !h.Call<bool>("AssetsNative.SaveDataAsset", &data); }},
+            {"AssetsNative.SaveDataAssetTo", "data asset",
+             [=](Testing::NativeCallHarness& h) {
+                 return !h.Call<bool>("AssetsNative.SaveDataAssetTo", &data, "data/copy.asset.json5"sv);
+             }},
         };
     }
 
@@ -411,7 +457,9 @@ namespace
         REQUIRE(store.Unload(image));
         REQUIRE(store.Unload(material));
         REQUIRE(store.Unload(shader));
-        return {mesh, image, material, shader};
+        // No data asset type is registered here, so the data asset handle is one that never named a record: slot 0,
+        // generation 1, in a store with none.
+        return {mesh, image, material, shader, {0, 1}};
     }
 } // namespace
 
@@ -420,7 +468,7 @@ TEST_CASE("With no asset store, every assets native does nothing and warns once 
 {
     Testing::NativeCallHarness harness({Assets::ScriptingExtension()});
     // Handles that would name the first asset of each kind: slot 0, generation 1.
-    const Handles handles{{0, 1}, {0, 1}, {0, 1}, {0, 1}};
+    const Handles handles{{0, 1}, {0, 1}, {0, 1}, {0, 1}, {0, 1}};
     EachDoesNothing(harness, StoreCalls(handles), NoStore);
     EachDoesNothing(harness, HandleCalls(handles), NoStore);
 }
@@ -514,5 +562,36 @@ TEST_CASE("The public Resolve<Model> is null with no store, then with a stale ha
     {
         INFO("The empty model handle did not resolve as stale");
         REQUIRE_FALSE(unload(ScriptAssetHandle{}));
+    }
+}
+
+TEST_CASE("A data asset load of a type that is no data asset type, and an empty tree, do nothing",
+          "[assets][scripting][noops]")
+{
+    Testing::NativeCallHarness harness({Assets::ScriptingExtension()});
+    Assets installed = InstallAssets(harness);
+    {
+        // A mis-typed load: the store refuses a type its registry has as no data asset type, and logs why.
+        const bool loadedNothing = ReadsNothing<ScriptAssetHandle>([&](ScriptAssetHandle* out) {
+            return harness.Call<bool>("AssetsNative.LoadDataAsset", "data/weapon.asset.json5"sv, "Fenrir::Mesh"sv,
+                                      ScriptAssetOwner::App, out);
+        });
+        INFO("A data asset loaded as a type that is no data asset type");
+        REQUIRE(loadedNothing);
+    }
+    {
+        // An empty span: the native refuses it before the store reads it, warning once.
+        static const std::uint8_t none[1] = {};
+        for (int time = 0; time < 2; ++time)
+        {
+            const bool addedNothing = ReadsNothing<ScriptAssetHandle>([&](ScriptAssetHandle* out) {
+                return harness.Call<bool>("AssetsNative.AddDataAsset", "AssetsTest::WeaponData"sv, none, 0,
+                                          ScriptAssetOwner::App, ""sv, out);
+            });
+            INFO("An empty tree was added as a data asset, call " << time);
+            REQUIRE(addedNothing);
+        }
+        INFO("An empty tree did not warn once in a debug build (never in a release build), though given twice");
+        REQUIRE(harness.WarnedOnce("AssetsNative.AddDataAsset", AssetsScripting::NoTree));
     }
 }

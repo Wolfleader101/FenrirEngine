@@ -1,0 +1,15 @@
+// A data asset of a C# type extending a C++ one: the assets scripting fixture's AssetsScriptFixture.EnchantedWeapon, an
+// AssetsTest::WeaponData with its own fields after its base's. Its handles are left empty.
+{
+  format: 1,
+  type: "AssetsScriptFixture.EnchantedWeapon",
+  version: 1,
+  data: {
+    displayName: "Frostbrand",
+    tags: ["blade", "cold"],
+    stats: { damage: 30, weight: 4 },
+    Enchantment: "frost",
+    Charges: [3, 2, 1],
+    Power: 1.5,
+  },
+}

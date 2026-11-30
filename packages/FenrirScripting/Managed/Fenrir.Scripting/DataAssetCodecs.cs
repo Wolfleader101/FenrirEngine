@@ -238,11 +238,13 @@ public static class DataAssetCodecs
 
     /// <summary>
     /// Drops the codecs of every type in <paramref name="assembly"/>, so nothing here keeps a script assembly that is being
-    /// unloaded alive; how many it dropped.
+    /// unloaded alive; how many it dropped. The generation is stopping, so the generation cache (<see cref="DataAssetCache"/>)
+    /// is emptied too.
     /// </summary>
     public static int Forget(Assembly assembly)
     {
         ArgumentNullException.ThrowIfNull(assembly);
+        DataAssetCache.Clear();
         lock (s_lock)
         {
             Type[] codecs = s_codecs.Keys.Where(type => type.Assembly == assembly).ToArray();

@@ -176,6 +176,53 @@ namespace Fenrir
             *out = *value;
             return true;
         }
+
+        // The word log messages use for a data asset, as Detail::AssetTraits<T>::name is for the other kinds.
+        constexpr std::string_view DataAssetWord = "data asset";
+
+        // `handle`, as the data asset natives take it, as the store's untyped handle.
+        DataAssetHandle DataHandleOf(const ScriptAssetHandle& handle)
+        {
+            return {handle.index, handle.generation};
+        }
+
+        // The asset store, if `handle` names a live data asset in it; null with a warning once if the app has no store
+        // or the handle is empty or stale, as Resolve<T> is for the other kinds.
+        AssetStore* ResolveData(const NativeGuard& guard, const ScriptAssetHandle& handle,
+                                std::source_location where = std::source_location::current())
+        {
+            AssetStore* store = StoreFor(guard, where);
+            if (store == nullptr || store->Revision(DataHandleOf(handle)) != 0)
+            {
+                return store;
+            }
+            guard.Warn(AssetResolve::StaleHandle(DataAssetWord), where);
+            return nullptr;
+        }
+
+        // C#'s span of tree-encoding bytes as the store takes them; empty, with a warning once, for an empty span.
+        std::span<const std::byte> TreeOf(const NativeGuard& guard, const std::uint8_t* tree, std::int32_t size,
+                                          std::source_location where = std::source_location::current())
+        {
+            const std::span<const std::uint8_t> bytes = SpanOf(tree, size);
+            if (bytes.empty())
+            {
+                guard.Warn(std::string(AssetsScripting::NoTree), where);
+            }
+            return std::as_bytes(bytes);
+        }
+
+        // Writes the handle the store gave to `out` and says so; false, leaving `out` the empty handle the
+        // registration zeroed it to, when the store refused (the empty handle).
+        bool GiveData(DataAssetHandle made, ScriptAssetHandle* out)
+        {
+            if (made.IsEmpty())
+            {
+                return false;
+            }
+            *out = {made.index, made.generation};
+            return true;
+        }
     } // namespace
 
     // The native functions behind Fenrir.Assets's Assets, Materials and Shaders, each named as C# calls it.
@@ -941,10 +988,182 @@ namespace Fenrir
             *parameter = {found.type, {found.value[0], found.value[1], found.value[2], found.value[3]}, found.texture};
             return WriteText(name, capacity, Utf8ToUtf16(found.name));
         }
+
+        // The data asset natives (ADR-0083 §2), over the store's by-name doors: C# names a type by its canonical name
+        // (DataAssetCodecs'), and a value crosses as its tree in the tree encoding, which C#'s codecs read and write. A
+        // handle crosses as the kind-neutral ScriptAssetHandle, since no one C# type is a data asset's; the facade's
+        // generic Load<T>, TryGet<T>, Replace<T>, Add<T> and Save<T> (Fenrir.Assets' Assets.cs) are written over them.
+
+        /**
+         * @brief Loads the data asset at `path` for `owner` as the type named `typeName` (AssetStore::LoadDataAsset):
+         * the file's type must be it or one extending it.
+         * @param[out] handle The asset's handle, of no stated type (C#'s AssetHandle<T>.FromNative); the empty handle
+         * if the load failed (the store logs why: no such data asset type, a file of another type, or no such file).
+         * @return Whether it loaded, wholly or in part.
+         */
+        bool LoadDataAsset(const CallContext& context, AssetsScripting& assets, std::string_view path,
+                           std::string_view typeName, ScriptAssetOwner owner, ScriptAssetHandle* handle)
+        {
+            const NativeGuard guard(context, assets.warnings);
+            const std::optional<AssetsScripting::StoreAndOwner> placed = assets.StoreAndOwnerFor(guard, owner);
+            if (!placed)
+            {
+                return false;
+            }
+            return GiveData(placed->store.LoadDataAsset(path, typeName, placed->owner).handle, handle);
+        }
+
+        /**
+         * @brief Copies the value tree of the data asset `handle` names, in the tree encoding
+         * (AssetStore::DataAssetTree), into `tree`, as much as fits, but only when its revision is not `knownRevision`:
+         * the generation cache's one call per check, which copies nothing while the asset is unchanged.
+         * @param[in] handle One handle, not a span of them, though `knownRevision` follows it.
+         * @param[out] revision The asset's revision now; zero for an empty or stale handle.
+         * @return The tree's whole length in bytes, so a result larger than the span says how large a span would hold
+         * it; zero when the revision is `knownRevision` (nothing copied) or the handle is empty or stale.
+         */
+        std::int32_t DataAssetTree(const CallContext& context, AssetsScripting& assets, const ScriptAssetHandle* handle,
+                                   std::uint32_t knownRevision, std::uint8_t* tree, std::int32_t capacity,
+                                   std::uint32_t* revision)
+        {
+            const NativeGuard guard(context, assets.warnings);
+            AssetStore* store = ResolveData(guard, *handle);
+            if (store == nullptr)
+            {
+                return 0;
+            }
+            const std::uint32_t current = store->Revision(DataHandleOf(*handle));
+            *revision = current;
+            if (current == knownRevision)
+            {
+                return 0;
+            }
+            const std::optional<DataTree> found = store->DataAssetTree(DataHandleOf(*handle));
+            if (!found)
+            {
+                // A record that has a revision but no value yet (still loading) has no tree to give.
+                *revision = 0;
+                return 0;
+            }
+            const std::span<std::uint8_t> room = SpanOf(tree, capacity);
+            const std::span<const std::uint8_t> bytes{reinterpret_cast<const std::uint8_t*>(found->bytes.data()),
+                                                      found->bytes.size()};
+            std::copy_n(bytes.begin(), std::min(room.size(), bytes.size()), room.begin());
+            return static_cast<std::int32_t>(bytes.size());
+        }
+
+        /**
+         * @brief Writes the canonical name of the type of the data asset `handle` names, the type it was loaded as or
+         * one extending it, into `name`, as much as fits: what C# materialises the tree as.
+         * @return The name's whole length in chars, so a result larger than the span says how large a span would hold
+         * it; zero for an empty or stale handle.
+         */
+        std::int32_t DataAssetType(const CallContext& context, AssetsScripting& assets, const ScriptAssetHandle* handle,
+                                   char16_t* name, std::int32_t capacity)
+        {
+            const NativeGuard guard(context, assets.warnings);
+            AssetStore* store = ResolveData(guard, *handle);
+            if (store == nullptr)
+            {
+                return 0;
+            }
+            const std::optional<DataTree> found = store->DataAssetTree(DataHandleOf(*handle));
+            return found ? WriteText(name, capacity, Utf8ToUtf16(found->type)) : 0;
+        }
+
+        /**
+         * @brief Swaps the value of the data asset `handle` names for `tree`, a value of its own type in the tree
+         * encoding, and bumps its revision (AssetStore::ReplaceDataAsset): every user, C++'s TryGet included, sees it.
+         * @param[out] revision The asset's revision after the swap; zero when nothing was swapped.
+         * @return Whether it was swapped: false for a stale handle, an empty tree, or bytes that are not the tree
+         * encoding (logged), which leave the asset unchanged.
+         */
+        bool ReplaceDataAsset(const CallContext& context, AssetsScripting& assets, const ScriptAssetHandle* handle,
+                              const std::uint8_t* tree, std::int32_t size, std::uint32_t* revision)
+        {
+            const NativeGuard guard(context, assets.warnings);
+            AssetStore* store = ResolveData(guard, *handle);
+            if (store == nullptr)
+            {
+                return false;
+            }
+            const std::span<const std::byte> bytes = TreeOf(guard, tree, size);
+            if (bytes.empty() || !store->ReplaceDataAsset(DataHandleOf(*handle), bytes))
+            {
+                return false;
+            }
+            *revision = store->Revision(DataHandleOf(*handle));
+            return true;
+        }
+
+        /**
+         * @brief Adds `tree`, a value of the data asset type named `typeName` in the tree encoding, as a new asset
+         * owned by `owner` (AssetStore::AddDataAsset), under the asset path `name` unless it is empty.
+         * @param[out] handle The asset's handle; the empty handle if the store refused it (logged: no such data asset
+         * type, bytes that are not the tree encoding, or a name already taken or outside the asset root).
+         * @return Whether the store accepted it.
+         */
+        bool AddDataAsset(const CallContext& context, AssetsScripting& assets, std::string_view typeName,
+                          const std::uint8_t* tree, std::int32_t size, ScriptAssetOwner owner, std::string_view name,
+                          ScriptAssetHandle* handle)
+        {
+            const NativeGuard guard(context, assets.warnings);
+            const std::optional<AssetsScripting::StoreAndOwner> placed = assets.StoreAndOwnerFor(guard, owner);
+            if (!placed)
+            {
+                return false;
+            }
+            const std::span<const std::byte> bytes = TreeOf(guard, tree, size);
+            if (bytes.empty())
+            {
+                return false;
+            }
+            return GiveData(name.empty() ? placed->store.AddDataAsset(typeName, bytes, placed->owner)
+                                         : placed->store.AddDataAsset(typeName, bytes, placed->owner, name),
+                            handle);
+        }
+
+        /**
+         * @brief Writes the data asset `handle` names to its own file, as its record's type
+         * (AssetStore::SaveDataAsset).
+         * @return Whether the file was written, wholly or with references written empty (logged); false for a stale
+         * handle, or an asset with no file (added with no name), which writes nothing.
+         */
+        bool SaveDataAsset(const CallContext& context, AssetsScripting& assets, const ScriptAssetHandle* handle)
+        {
+            const NativeGuard guard(context, assets.warnings);
+            AssetStore* store = ResolveData(guard, *handle);
+            return store != nullptr && store->SaveDataAsset(DataHandleOf(*handle)).status != SaveStatus::Failed;
+        }
+
+        /**
+         * @brief Writes the data asset `handle` names to `path`, an asset path, as its record's type
+         * (AssetStore::SaveDataAsset to a path).
+         * @return Whether the file was written, wholly or with references written empty (logged); false for a stale
+         * handle or a path the store refuses.
+         */
+        bool SaveDataAssetTo(const CallContext& context, AssetsScripting& assets, const ScriptAssetHandle* handle,
+                             std::string_view path)
+        {
+            const NativeGuard guard(context, assets.warnings);
+            AssetStore* store = ResolveData(guard, *handle);
+            return store != nullptr && store->SaveDataAsset(DataHandleOf(*handle), path).status != SaveStatus::Failed;
+        }
     } // namespace AssetsNatives
 
     Fenrir::ScriptingExtension Assets::ScriptingExtension()
     {
-        return Generated::MakeAssetsExtension(std::make_shared<AssetsScripting>());
+        Fenrir::ScriptingExtension extension = Generated::MakeAssetsExtension(std::make_shared<AssetsScripting>());
+        // What admission asks of the store for a script's C# data asset types (ADR-0083): which reference targets name
+        // an asset kind (the target a description names each kind's handle by), and whether a live record still holds
+        // a type a generation's end would unregister.
+        extension.assetKinds = {"Fenrir::Mesh",         "Fenrir::Image",    "Fenrir::Material", "Fenrir::Shader",
+                                "Fenrir::Model",        "Fenrir::Skeleton", "Fenrir::Clip",     "Fenrir::BoneMask",
+                                "Fenrir::InstanceList", "Fenrir::Font"};
+        extension.typeHeld = [](App& app, std::string_view typeName) -> std::optional<std::string> {
+            const AssetStore* store = app.TryGetResource<AssetStore>();
+            return store != nullptr ? store->TypeHeld(typeName) : std::nullopt;
+        };
+        return extension;
     }
 } // namespace Fenrir

@@ -68,6 +68,13 @@ namespace Fenrir::Generated
                 Fenrir::NativeFunction::Make<&Fenrir::AssetsNatives::Reset>("Fenrir.Assets.AssetsNative.Reset"),
                 Fenrir::NativeFunction::Make<&Fenrir::AssetsNatives::GetShaderParameterCount>("Fenrir.Assets.AssetsNative.GetShaderParameterCount"),
                 Fenrir::NativeFunction::Make<&Fenrir::ZeroingOutputs<&Fenrir::AssetsNatives::GetShaderParameter, 4>::Call>("Fenrir.Assets.AssetsNative.GetShaderParameter"),
+                Fenrir::NativeFunction::Make<&Fenrir::ZeroingOutputs<&Fenrir::AssetsNatives::LoadDataAsset, 5>::Call>("Fenrir.Assets.AssetsNative.LoadDataAsset"),
+                Fenrir::NativeFunction::Make<&Fenrir::ZeroingOutputs<&Fenrir::AssetsNatives::DataAssetTree, 6>::Call>("Fenrir.Assets.AssetsNative.DataAssetTree"),
+                Fenrir::NativeFunction::Make<&Fenrir::AssetsNatives::DataAssetType>("Fenrir.Assets.AssetsNative.DataAssetType"),
+                Fenrir::NativeFunction::Make<&Fenrir::ZeroingOutputs<&Fenrir::AssetsNatives::ReplaceDataAsset, 5>::Call>("Fenrir.Assets.AssetsNative.ReplaceDataAsset"),
+                Fenrir::NativeFunction::Make<&Fenrir::ZeroingOutputs<&Fenrir::AssetsNatives::AddDataAsset, 7>::Call>("Fenrir.Assets.AssetsNative.AddDataAsset"),
+                Fenrir::NativeFunction::Make<&Fenrir::AssetsNatives::SaveDataAsset>("Fenrir.Assets.AssetsNative.SaveDataAsset"),
+                Fenrir::NativeFunction::Make<&Fenrir::AssetsNatives::SaveDataAssetTo>("Fenrir.Assets.AssetsNative.SaveDataAssetTo"),
             };
         }
     } // namespace

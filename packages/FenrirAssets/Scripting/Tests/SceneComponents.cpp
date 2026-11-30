@@ -53,17 +53,9 @@ namespace
         }
     };
 
-    // Assets over `root`, for scripting with assets' extension running the fixture.
-    struct RootedAssets
-    {
-        RootedAssets(App& app, const fs::path& root) : assets(Assets::Install(app, {root}))
-        {
-        }
-
-        Assets assets;
-    };
-
-    struct SceneApp : ExtensionTestApp<RootedAssets>
+    // Assets over `root`, with the data asset test package's types the fixture's C# data asset type extends, for
+    // scripting with assets' extension running the fixture.
+    struct SceneApp : ExtensionTestApp<AssetsPackages>
     {
         explicit SceneApp(const fs::path& root)
             : ExtensionTestApp(FixtureFromEnvironment("FENRIR_TEST_ASSETS_FIXTURE"), {Assets::ScriptingExtension()},

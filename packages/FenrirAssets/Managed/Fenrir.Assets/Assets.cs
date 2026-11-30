@@ -1,4 +1,5 @@
 using Fenrir.Math;
+using Fenrir.Scripting;
 
 namespace Fenrir.Assets;
 
@@ -6,8 +7,9 @@ namespace Fenrir.Assets;
 // AddRenderTarget, ResizeRenderTarget, AddImage, ReplaceImage and the instance lists' add, replace and reads are
 // generated (Generated/Assets.cs, from the natives' @facade marks in Scripting/src/AssetsScripting.cpp), each taking the
 // owner the native takes. This part holds what a description cannot say: the class doc, the generic methods over the
-// kind-generic natives, and the overloads that default the owner to the active scene, an instance list's colours to
-// none and the level-of-detail settings to C++'s.
+// kind-generic natives (Load<T> routing a data asset class to LoadDataAsset), and the overloads that default the owner
+// to the active scene, an instance list's colours to none and the level-of-detail settings to C++'s. The data asset
+// doors over the tree natives, TryGet<T>, Replace<T>, Add<T> and Save<T>, are DataAssets.cs's.
 
 /// <summary>
 /// The asset store from C#: loading, adding, replacing and unloading assets, as FenrirAssets' <c>AssetStore</c> does in C++
@@ -30,11 +32,20 @@ public static partial class Assets
     /// Loads the asset at <paramref name="path"/> for <paramref name="owner"/>: a path relative to the asset root (or
     /// absolute), <c>file#Label</c> for a model's mesh, material, image, skeleton or clip (<c>rig.glb#Clip0</c>), or a
     /// <c>builtin:</c> name. A path already loaded gives back the same handle, with <paramref name="owner"/> added.
+    /// <para>
+    /// <typeparamref name="T"/> may be a data asset class (<see cref="IDataAsset"/>, C#'s own or one generated for a C++
+    /// type): the file at <paramref name="path"/> is a <c>.asset.json5</c> of that type or one extending it, which the store
+    /// loads and keeps as its tree. Read it with <see cref="TryGet{T}"/>.
+    /// </para>
     /// </summary>
     /// <returns>The asset, or the empty handle if the load failed (logged with its reason).</returns>
     public static AssetHandle<T> Load<T>(ReadOnlySpan<char> path, AssetOwner owner = AssetOwner.Scene) where T : class
     {
-        AssetsNative.Load(AssetKind<T>.Value, path, owner, out NativeAssetHandle handle);
+        NativeAssetHandle handle;
+        if (DataAssetCodecs.Find(typeof(T)) is { } codec)
+            AssetsNative.LoadDataAsset(path, codec.Name, owner, out handle);
+        else
+            AssetsNative.Load(AssetKind<T>.Value, path, owner, out handle);
         return AssetHandle<T>.FromNative(handle);
     }
 
