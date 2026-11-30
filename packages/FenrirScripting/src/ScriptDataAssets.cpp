@@ -947,45 +947,40 @@ namespace Fenrir::Detail
         return names;
     }
 
+    ScriptDataAssets::Entry* ScriptDataAssets::EntryNamed(std::string_view name) const
+    {
+        const auto found = std::find_if(m_entries.begin(), m_entries.end(),
+                                        [&](const std::unique_ptr<Entry>& entry) { return entry->name == name; });
+        return found != m_entries.end() ? found->get() : nullptr;
+    }
+
     const TypeDescription* ScriptDataAssets::Find(std::string_view name) const
     {
-        for (const auto& entry : m_entries)
-        {
-            if (entry->registered && entry->name == name)
-            {
-                return &entry->description;
-            }
-        }
-        return nullptr;
+        const Entry* entry = EntryNamed(name);
+        return entry != nullptr && entry->registered ? &entry->description : nullptr;
     }
 
     bool ScriptDataAssets::Release(TypeRegistry& types, std::string_view name)
     {
-        for (const auto& entry : m_entries)
+        Entry* entry = EntryNamed(name);
+        if (entry == nullptr || !entry->registered)
         {
-            if (entry->registered && entry->name == name)
-            {
-                if (entry->upgradersRegistered)
-                {
-                    (void)Serialisation::UnregisterUpgraders(types, entry->name);
-                    entry->upgradersRegistered = false;
-                }
-                entry->registered = !types.Unregister(entry->name);
-                return !entry->registered;
-            }
+            return false;
         }
-        return false;
+        if (entry->upgradersRegistered)
+        {
+            (void)Serialisation::UnregisterUpgraders(types, entry->name);
+            entry->upgradersRegistered = false;
+        }
+        entry->registered = !types.Unregister(entry->name);
+        return !entry->registered;
     }
 
     void ScriptDataAssets::Restore(TypeRegistry& types, std::string_view name)
     {
-        for (const auto& entry : m_entries)
+        if (Entry* entry = EntryNamed(name); entry != nullptr && !entry->registered)
         {
-            if (!entry->registered && entry->name == name)
-            {
-                entry->registered = types.Register(entry->description);
-                return;
-            }
+            entry->registered = types.Register(entry->description);
         }
     }
 

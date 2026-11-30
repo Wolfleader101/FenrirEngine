@@ -162,6 +162,9 @@ namespace Fenrir::Detail
         struct Entry;
 
       private:
+        // The entry Build made under `name`, registered or not; null for none.
+        [[nodiscard]] Entry* EntryNamed(std::string_view name) const;
+
         // The enums, then the structs, each after the structs it holds, then the data asset types in report order:
         // the order they register in.
         std::vector<std::unique_ptr<Entry>> m_entries;

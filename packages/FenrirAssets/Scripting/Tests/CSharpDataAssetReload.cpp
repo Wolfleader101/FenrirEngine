@@ -95,16 +95,6 @@ namespace
         std::filesystem::path m_directory;
     };
 
-    DataAssetHandle DataHandle(std::uint64_t bits)
-    {
-        return {static_cast<std::uint32_t>(bits), static_cast<std::uint32_t>(bits >> 32u)};
-    }
-
-    std::uint64_t BitsOf(DataAssetHandle handle)
-    {
-        return (std::uint64_t{handle.generation} << 32u) | handle.index;
-    }
-
     bool HasField(const TypeDescription& type, std::string_view name)
     {
         for (const FieldInfo& field : type.fields)
@@ -115,22 +105,6 @@ namespace
             }
         }
         return false;
-    }
-
-    // The value tree the store holds of `handle`.
-    Serialisation::Value DecodedTreeOf(AssetStore& store, DataAssetHandle handle)
-    {
-        const std::optional<DataTree> tree = store.DataAssetTree(handle);
-        {
-            INFO("The store has no tree of the data asset");
-            REQUIRE(tree.has_value());
-        }
-        RecordingLogger logger;
-        Serialisation::ReadTreeResult decoded = Serialisation::DecodeTree(tree->bytes, "the store's tree", logger);
-        INFO("The store's tree is not one object in the tree encoding");
-        REQUIRE(decoded.tree.has_value());
-        REQUIRE(decoded.tree->Kind() == Serialisation::ValueKind::Object);
-        return std::move(*decoded.tree);
     }
 
     // A whole number of a tree, signed or unsigned.
@@ -205,14 +179,6 @@ TEST_CASE("A reload that changes a C# data asset type's shape registers the new 
         REQUIRE((version2->version == 2 && HasField(*version2, "Potency") && !HasField(*version2, "Power")));
     }
     {
-        INFO("The codecs found by the type's name should be version 2's own, and none of version 1's left");
-        REQUIRE(test.Text(WeaponCallsType, "CodecVersion") == "2:V2");
-    }
-    {
-        INFO("The new generation's cache should start empty: no instance of version 1's class survives");
-        REQUIRE(test.Call<int>(WeaponCallsType, "Cached") == 0);
-    }
-    {
         INFO("The kept tree's power, which version 2 has no field for, should be warned about once as it is dropped");
         REQUIRE(LoggedWith(test.headless, LogLevel::Warn, std::string(PowerDropped)) == 1);
     }
@@ -241,6 +207,62 @@ TEST_CASE("A reload that changes a C# data asset type's shape registers the new 
     REQUIRE(base->displayName == "Kept");
 }
 
+TEST_CASE("Nothing of version 1 of a C# data asset type, a codec or a cached instance, survives a reload",
+          "[assets][scripting][data-assets][reload]")
+{
+    const ReloadScratch scratch;
+    AssetsScriptingApp test(scratch.Config(), scratch.Root());
+    REQUIRE(test.Text(WeaponCallsType, "CodecVersion") == "1:V1");
+    const auto added = test.Call<std::uint64_t>(WeaponCallsType, "AddNamed", std::string_view("made.asset.json5"));
+    REQUIRE(added != 0);
+    const DataAssetHandle weapon = test.Hold(DataHandle(added));
+    REQUIRE(test.Text(WeaponCallsType, "Summary", BitsOf(weapon)) != "null");
+    {
+        INFO("The generation cache should hold the instance C# read");
+        REQUIRE(test.Call<int>(WeaponCallsType, "Cached") == 1);
+    }
+
+    // Requires version 1's assembly to have unloaded, which a codec or a cached instance of its class would stop.
+    ReloadIntoVersion2(test, scratch);
+
+    {
+        INFO("The codecs found by the type's name should be version 2's own, and none of version 1's left");
+        REQUIRE(test.Text(WeaponCallsType, "CodecVersion") == "2:V2");
+    }
+    INFO("The new generation's cache should start empty: no instance of version 1's class survives");
+    REQUIRE(test.Call<int>(WeaponCallsType, "Cached") == 0);
+}
+
+TEST_CASE("A reload that moves a C# data asset type's version registers the new type's C# upgraders",
+          "[assets][scripting][data-assets][reload]")
+{
+    const ReloadScratch scratch;
+    AssetsScriptingApp test(scratch.Config(), scratch.Root());
+    const TypeRegistry& types = test.Get().GetResource<TypeRegistry>();
+    {
+        Serialisation::Value tree{Serialisation::Object{}};
+        tree.AsObject().members.push_back({"Power", Serialisation::Value(2.0)});
+        RecordingLogger logger;
+        INFO("Version 1 has no upgraders, so a version-1 tree is left as it is");
+        REQUIRE(Serialisation::Upgrade(types, WeaponName, 1, tree, "", logger).status ==
+                Serialisation::UpgradeStatus::Succeeded);
+        REQUIRE(tree.AsObject().Find("Power") != nullptr);
+    }
+
+    ReloadIntoVersion2(test, scratch);
+
+    Serialisation::Value tree{Serialisation::Object{}};
+    tree.AsObject().members.push_back({"Power", Serialisation::Value(2.0)});
+    RecordingLogger logger;
+    INFO(
+        "Version 2's C# upgrader from 1 should be registered with the type, turning a power of 2 into a potency of 20");
+    REQUIRE(Serialisation::Upgrade(types, WeaponName, 1, tree, "", logger).status ==
+            Serialisation::UpgradeStatus::Succeeded);
+    REQUIRE(tree.AsObject().Find("Power") == nullptr);
+    REQUIRE(tree.AsObject().Find("Potency") != nullptr);
+    REQUIRE(WholeNumberOf(*tree.AsObject().Find("Potency")) == 20);
+}
+
 TEST_CASE("After a reload that moves a C# data asset type's version, a version-1 file read again goes through the C# "
           "upgrader",
           "[assets][scripting][data-assets][reload]")
@@ -262,20 +284,6 @@ TEST_CASE("After a reload that moves a C# data asset type's version, a version-1
     }
 
     ReloadIntoVersion2(test, scratch);
-
-    {
-        Serialisation::Value tree{Serialisation::Object{}};
-        tree.AsObject().members.push_back({"Power", Serialisation::Value(2.0)});
-        RecordingLogger logger;
-        INFO(
-            "Version 2's C# upgrader from 1 should be registered with the type, turning a power of 2 into a potency of "
-            "20");
-        REQUIRE(Serialisation::Upgrade(types, WeaponName, 1, tree, "", logger).status ==
-                Serialisation::UpgradeStatus::Succeeded);
-        REQUIRE(tree.AsObject().Find("Power") == nullptr);
-        REQUIRE(tree.AsObject().Find("Potency") != nullptr);
-        REQUIRE(WholeNumberOf(*tree.AsObject().Find("Potency")) == 20);
-    }
 
     const auto again = test.Call<std::uint64_t>(WeaponCallsType, "Load", WeaponFile, appOwner);
     {

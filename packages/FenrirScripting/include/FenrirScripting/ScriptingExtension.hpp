@@ -513,9 +513,10 @@ namespace Fenrir
         TypeHeld typeHeld;
 
         /**
-         * @brief Moves what typeHeld kept onto the new descriptions when a reload changes a kept type's shape. Required
-         * with typeHeld: data it keeps that is never moved keeps the old type registered. The asset store's extension
-         * gives the store's rebind; any other gives none.
+         * @brief Moves the data typeHeld kept a type for onto the new description when a reload changes that type's
+         * shape. An extension that gives typeHeld gives this too: the kept description is freed once it returns, so
+         * data left on it would point at nothing. The asset store's extension gives AssetStore::RebindType; any other
+         * gives none.
          */
         TypesReplaced typesReplaced;
 

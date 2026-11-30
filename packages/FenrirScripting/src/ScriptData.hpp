@@ -186,7 +186,12 @@ namespace Fenrir::Detail
         // stay until it lets them go.
         std::vector<std::unique_ptr<ScriptTypes>> m_stranded;
         std::vector<std::unique_ptr<ScriptDataAssets>> m_strandedDataAssets;
-        // What ReleaseKept released while an admission registers, for its undo: the kept arena and the name.
-        std::vector<std::pair<ScriptDataAssets*, std::string>> m_released;
+        // A kept type ReleaseKept released while an admission registers, kept for its undo.
+        struct Released
+        {
+            ScriptDataAssets* arena = nullptr;
+            std::string name;
+        };
+        std::vector<Released> m_released;
     };
 } // namespace Fenrir::Detail

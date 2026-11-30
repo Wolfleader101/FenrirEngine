@@ -405,6 +405,7 @@ namespace Fenrir::Detail
             return described;
         }
         // Their data moves onto the new descriptions, so the old ones are free to go with their arenas.
+        const bool releasedAny = !m_released.empty();
         m_released.clear();
         if (!replaced.empty())
         {
@@ -419,6 +420,9 @@ namespace Fenrir::Detail
                                    return names;
                                }());
             m_store.Replaced(app, replaced);
+        }
+        if (releasedAny)
+        {
             const ScriptDataAssets::Held held = [this](std::string_view name) { return m_store.Held(*m_app, name); };
             std::erase_if(m_strandedDataAssets, [&](const std::unique_ptr<ScriptDataAssets>& kept) {
                 return kept->Unregister(types, app, held);
@@ -450,13 +454,17 @@ namespace Fenrir::Detail
 
     Result ScriptData::ReleaseKept(TypeRegistry& types, std::vector<std::string>& replaced)
     {
-        // Holders before what they hold: the new generation's names in reverse of the order they register in.
-        const std::vector<std::string_view> names = m_dataAssets->Names();
-        for (auto name = names.rbegin(); name != names.rend(); ++name)
+        // Each kept arena's types the new generation defines, holders before what they hold in that arena's own order:
+        // the order the registry lets them go in, which the new generation's may not be (a struct a field no longer
+        // holds may register after its old holder).
+        const std::vector<std::string_view> defined = m_dataAssets->Names();
+        const std::unordered_set<std::string_view> redefined(defined.begin(), defined.end());
+        for (const auto& kept : m_strandedDataAssets)
         {
-            for (const auto& kept : m_strandedDataAssets)
+            const std::vector<std::string_view> names = kept->Names();
+            for (auto name = names.rbegin(); name != names.rend(); ++name)
             {
-                const TypeDescription* old = kept->Find(*name);
+                const TypeDescription* old = redefined.contains(*name) ? kept->Find(*name) : nullptr;
                 if (old == nullptr)
                 {
                     continue;
@@ -469,7 +477,7 @@ namespace Fenrir::Detail
                                   "', but the engine keeps a type of that name from an earlier script generation, "
                                   "which another kept type still extends or holds.");
                 }
-                m_released.emplace_back(kept.get(), std::string(*name));
+                m_released.push_back({kept.get(), std::string(*name)});
                 if (dataAsset)
                 {
                     replaced.emplace_back(*name);
@@ -483,7 +491,7 @@ namespace Fenrir::Detail
     {
         for (auto at = m_released.rbegin(); at != m_released.rend(); ++at)
         {
-            at->first->Restore(types, at->second);
+            at->arena->Restore(types, at->name);
         }
         m_released.clear();
     }

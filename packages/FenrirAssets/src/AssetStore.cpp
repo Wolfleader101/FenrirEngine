@@ -1942,9 +1942,15 @@ namespace Fenrir
         for (std::uint32_t index = 0; index < table().records.size(); ++index)
         {
             Detail::AssetRecord& record = table().records[index];
-            // The record's type name points into its old description, which is still alive.
-            if (record.typeName != typeName || record.data == nullptr)
+            // The record's type name points into its old description, which is still alive; a slot reserved for a
+            // file still loading has the name and no data yet, and takes the new name alone.
+            if (record.typeName != typeName)
             {
+                continue;
+            }
+            if (record.data == nullptr)
+            {
+                record.typeName = type->name;
                 continue;
             }
             auto& held = *static_cast<Detail::DataValue*>(record.data.get());

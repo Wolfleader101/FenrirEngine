@@ -73,7 +73,7 @@ namespace Fenrir::Detail
             return m_typeHolders;
         }
 
-        /** @brief The rebinds the extensions give for replaced types, in extension order. */
+        /** @brief The types-replaced calls the extensions give, in extension order; one that gives none is not here. */
         [[nodiscard]] const std::vector<ScriptingExtension::TypesReplaced>& TypeReplacers() const noexcept
         {
             return m_typeReplacers;
