@@ -20,6 +20,7 @@ add_executable(FenrirScriptingTests
     NativeTests.cpp
     ResourceTests.cpp
     StageTests.cpp
+    DataAssetTests.cpp
     TestExtension.cpp
     FixtureCalls.hpp
     ScriptingApp.hpp
@@ -31,6 +32,11 @@ target_include_directories(FenrirScriptingTests PRIVATE "${CMAKE_CURRENT_SOURCE_
 include("${CMAKE_CURRENT_LIST_DIR}/../../../cmake/FenrirCatch2.cmake")
 fenrir_add_catch2()
 target_link_libraries(FenrirScriptingTests PRIVATE FenrirScripting FenrirScriptingTestSupport Catch2::Catch2WithMain)
+# The data asset tests check the C# tree reader and writer against FenrirSerialisation's encoding, over the JSON5 fixtures
+# in TreeEncoding/, and the generated codecs' trees and entries against goldens there.
+target_link_libraries(FenrirScriptingTests PRIVATE FenrirSerialisation)
+target_compile_definitions(FenrirScriptingTests
+                           PRIVATE FENRIR_TREE_ENCODING_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/TreeEncoding")
 # Puts nethost, the Iris bridge and the contract next to the executable, which is where Scripting looks by default.
 fenrir_deploy_scripting(FenrirScriptingTests)
 
@@ -58,8 +64,10 @@ add_executable(FenrirScriptingRulesTests
     TestExtension.hpp
 )
 # GenerationLifecycle.hpp includes FenrirCore's reload watcher, which FenrirScripting links privately.
-target_link_libraries(FenrirScriptingRulesTests PRIVATE FenrirScripting FenrirCore FenrirScriptingTestSupport
-                      Catch2::Catch2WithMain)
+# Its data asset cases write their report entries as JSON5 and encode them with FenrirSerialisation, which FenrirScripting
+# links privately too.
+target_link_libraries(FenrirScriptingRulesTests PRIVATE FenrirScripting FenrirCore FenrirSerialisation
+                      FenrirScriptingTestSupport Catch2::Catch2WithMain)
 target_include_directories(FenrirScriptingRulesTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../src"
     "${CMAKE_CURRENT_SOURCE_DIR}")
 add_test(NAME FenrirScriptingRules COMMAND FenrirScriptingRulesTests --order decl)
@@ -165,11 +173,16 @@ set_tests_properties(FenrirScripting PROPERTIES TIMEOUT 120 ENVIRONMENT
 # rule and not a broken setup), and every misuse must fail with its own diagnostic and no other error (except one the compiler adds on its own, named as the third argument). The SDK is built
 # by the FenrirScriptingContract target (part of ALL), so build everything before running these.
 set(fenrir_compile_fail_work "${CMAKE_CURRENT_BINARY_DIR}/compile-fail")
-# An optional third argument is one more error the case may also report (the compiler's own, beside the expected one).
+# An optional third argument is one more error the case may also report (the compiler's own, beside the expected one),
+# and an optional fourth the line of the case's file the expected error must be at.
 function(fenrir_expect_compile case expect)
     set(also "")
     if(ARGC GREATER 2)
         set(also "${ARGV2}")
+    endif()
+    set(at "")
+    if(ARGC GREATER 3)
+        set(at "${ARGV3}")
     endif()
     add_test(NAME "RefCompile-${case}"
         COMMAND "${CMAKE_COMMAND}"
@@ -180,6 +193,7 @@ function(fenrir_expect_compile case expect)
             "-DWORK=${fenrir_compile_fail_work}"
             "-DEXPECT=${expect}"
             "-DALSO=${also}"
+            "-DAT=${at}"
             -P "${CMAKE_CURRENT_SOURCE_DIR}/../cmake/ExpectCompile.cmake")
     set_tests_properties("RefCompile-${case}" PROPERTIES TIMEOUT 120)
 endfunction()
@@ -193,7 +207,9 @@ fenrir_expect_compile(AcrossAwaitLocal CS4007)  # a local still alive after an a
 fenrir_expect_compile(InternalField OK)         # an internal field of an internal type on a public component
 fenrir_expect_compile(PointerField OK)          # a pointer field makes the accessors class unsafe
 fenrir_expect_compile(LatePart OK)              # IComponent named only on a later part of a partial struct
-fenrir_expect_compile(ManagedComponent FENRIR0004)  # a component holding a reference: a clear error
+fenrir_expect_compile(ManagedComponent FENRIR0004)  # a component holding a reference (a string): a clear error
+fenrir_expect_compile(DescribedFields OK)       # the component table measures every kind of field it describes
+fenrir_expect_compile(FixedStringNotBytes FENRIR0006)  # [FixedString] on a buffer that is not bytes
 fenrir_expect_compile(ReadOnlyStruct CS1929)    # a readonly component has no writable accessors
 fenrir_expect_compile(ReadOnlyFieldRead OK)     # a readonly field is read through Ref<T>, beside writable ones
 fenrir_expect_compile(ReadOnlyFieldWrite CS8331)  # but never written through it
@@ -264,6 +280,20 @@ fenrir_expect_compile(TaggedUnionWrittenConversion FENRIR0037)  # the generator 
 fenrir_expect_compile(TaggedUnionWrittenExpect FENRIR0037)      # the generator writes Expect
 fenrir_expect_compile(TaggedUnionNoZero FENRIR0038)             # new() makes the kind with tag value 0, and there is none
 fenrir_expect_compile(TaggedUnionDuplicateValue FENRIR0038)     # two tag members with one value: the message could not say which it is
+# A data asset class gets its codecs and description from the generator (ADR-0083), which refuses at the member what no
+# data asset may be or hold. The last argument is the line the error must be at.
+fenrir_expect_compile(DataAssetControl OK)                      # every kind, a base, metadata and an upgrader
+fenrir_expect_compile(DataAssetStruct FENRIR0007 "" 6)          # a struct IDataAsset
+fenrir_expect_compile(DataAssetBase FENRIR0008 "" 11)           # a base that is no data asset
+fenrir_expect_compile(DataAssetKind FENRIR0009 "" 8)            # a dictionary
+fenrir_expect_compile(DataAssetEntity FENRIR0017 "" 9)          # an Entity
+fenrir_expect_compile(DataAssetClassByValue FENRIR0018 "" 13)   # another data asset held by value
+fenrir_expect_compile(DataAssetNonStaticUpgrader FENRIR0019 "" 12)  # an upgrader that is not static
+fenrir_expect_compile(DataAssetTwoUpgraders FENRIR0027 "" 15)   # two upgraders from one version
+fenrir_expect_compile(DataAssetFixedString FENRIR0006 "" 8)     # [FixedString] on a string
+fenrir_expect_compile(DataAssetGeneric FENRIR0028 "" 6)         # a generic data asset
+fenrir_expect_compile(DataAssetHidden FENRIR0029 "" 8)          # one nested in a private class
+fenrir_expect_compile(DataAssetAbstract FENRIR0039 "" 6)        # one no new T() makes
 
 # Its registration against its description: each described type, default-constructed through its registered
 # description, holds the defaults api/FenrirScripting.api.json records (tools/generate-type-registry writes the test).

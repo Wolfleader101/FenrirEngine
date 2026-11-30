@@ -4,6 +4,7 @@
 // assembly that lies.
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
+#include <catch2/generators/catch_generators_range.hpp>
 
 #include "HeadlessApp.hpp"
 #include "RulesTypes.hpp"
@@ -13,9 +14,21 @@
 
 #include "FenrirECS/DefaultComponents.hpp"
 #include "FenrirECS/Entity.hpp"
+#include "FenrirECS/TypeAttachments.hpp"
+#include "FenrirSerialisation/Encoding.hpp"
+#include "FenrirSerialisation/Text.hpp"
+#include "FenrirSerialisation/Upgrade.hpp"
+#include "FenrirTypes/TypeRegistry.hpp"
 
+#include <cstdint>
+#include <cstring>
 #include <map>
+#include <memory>
+#include <optional>
+#include <span>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 namespace
@@ -42,6 +55,11 @@ namespace
       public:
         std::vector<ScriptComponentDescription> components;
         std::vector<ScriptComponentDescription> events;
+        std::vector<ScriptComponentDescription> structs;
+        std::vector<std::vector<std::byte>> dataAssets; // Description entries, in the tree encoding.
+        // The data asset table's Upgrade; an assembly with none says it has no table.
+        Fenrir::Detail::DataAssetUpgrade upgrade;
+        int forgets = 0;                                 // How many times the table's Forget dropped the codecs.
         std::map<std::string, std::string> fingerprints; // By name; a name with none has an empty fingerprint.
         Iris::CallResult<void> report = Succeeded();     // What giving the report fails with, if it does.
         Iris::CallResult<void> nativeCheck = Succeeded();
@@ -55,6 +73,8 @@ namespace
             }
             found.components = components;
             found.events = events;
+            found.structs = structs;
+            found.dataAssets = dataAssets;
             return Succeeded();
         }
 
@@ -68,6 +88,19 @@ namespace
         {
             ++nativeChecks;
             return nativeCheck;
+        }
+
+        Iris::CallResult<Fenrir::Detail::DataAssetTableCalls> FindDataAssetTable() override
+        {
+            if (!upgrade)
+            {
+                return {Iris::CallStatus::NotFound, std::nullopt, "the literal assembly has no data asset table",
+                        false};
+            }
+            return {Iris::CallStatus::Success,
+                    Fenrir::Detail::DataAssetTableCalls{upgrade, [this] { ++forgets; }},
+                    {},
+                    false};
         }
     };
 
@@ -691,4 +724,607 @@ TEST_CASE("dropping the script data empties what is owned and registered", "[scr
     INFO("Nothing should be owned or registered");
     REQUIRE((world.data.OwnedComponents().empty() && world.data.OwnedEvents().empty()));
     REQUIRE(world.ScriptDefinedCount() == 0);
+}
+
+// The descriptions admission gives the App's type registry: each script component as a fixed-layout component type,
+// each struct it holds as a nested one, so the scene reader and writer reach a C# component as they reach a native one.
+namespace
+{
+    using Fenrir::Detail::ScriptFieldDescription;
+
+    ScriptFieldDescription Field(const char* name, Kind kind, std::size_t offset, std::size_t size,
+                                 std::string target = {}, std::size_t count = 0)
+    {
+        ScriptFieldDescription field;
+        field.name = name;
+        field.kind = kind;
+        field.offset = offset;
+        field.size = size;
+        field.target = std::move(target);
+        field.count = count;
+        return field;
+    }
+
+    // A struct of two floats, as a component holds one by value.
+    ScriptComponentDescription Spot()
+    {
+        ScriptComponentDescription spot{"Rules.Spot", 8, 4};
+        spot.fields = {Field("Height", Kind::F32, 0, 4), Field("Count", Kind::I32, 4, 4)};
+        return spot;
+    }
+
+    // A component with a field of every kind the ticket names: an entity, a reference, a fixed string, a script
+    // struct, an engine struct and a transient field, with its `new T()` bytes.
+    ScriptComponentDescription Seen()
+    {
+        ScriptComponentDescription seen{"Rules.Seen", 72, 8};
+        seen.fields = {
+            Field("Target", Kind::Entity, 0, 16),
+            Field("Weapon", Kind::Reference, 16, 8, "Fenrir::Mesh"),
+            Field("Label", Kind::FixedString, 24, 16, {}, 16),
+            Field("Spot", Kind::Struct, 40, 8, "Rules.Spot"),
+            Field("Offset", Kind::Struct, 48, 12, "Fenrir::Math::Vec3"),
+            Field("Frames", Kind::I32, 60, 4),
+        };
+        seen.fields.back().transient = true;
+        ScriptFieldDescription slots = Field("Slots", Kind::Array, 64, 8, {}, 2);
+        slots.elementKind = Kind::I32;
+        seen.fields.push_back(slots);
+        seen.defaults.resize(seen.size);
+        for (std::size_t at = 0; at < seen.defaults.size(); ++at)
+        {
+            seen.defaults[at] = static_cast<std::byte>(at + 1);
+        }
+        return seen;
+    }
+
+    // The script types the registry holds: its components and nested types from FenrirScripting.
+    std::size_t ScriptTypeCount(const TypeRegistry& types)
+    {
+        std::size_t count = 0;
+        for (const Role role : {Role::Component, Role::Nested})
+        {
+            for (const TypeDescription* type : types.Types(role))
+            {
+                count += type->package == "FenrirScripting" ? 1 : 0;
+            }
+        }
+        return count;
+    }
+} // namespace
+
+TEST_CASE("admission describes each script component and the structs it holds to the App's type registry",
+          "[script-data][types]")
+{
+    World world;
+    LiteralAssembly assembly;
+    assembly.components = {Seen()};
+    assembly.structs = {Spot()};
+
+    const auto result = world.Admit(assembly);
+
+    INFO("The report should be admitted: " + result.diagnostic);
+    REQUIRE(result.Succeeded());
+    const auto& types = world.headless.Get().GetResource<TypeRegistry>();
+    const TypeDescription* seen = types.Find("Rules.Seen");
+    const TypeDescription* spot = types.Find("Rules.Spot");
+    INFO("The component and the struct it holds should be registered by their full names");
+    REQUIRE((seen != nullptr && spot != nullptr));
+    INFO("The component should be a fixed-layout component, the struct a nested type");
+    REQUIRE((seen->role == Role::Component && !seen->treeBacked && seen->size == 72 && seen->alignment == 8));
+    REQUIRE((spot->role == Role::Nested && spot->size == 8 && spot->fields.size() == 2));
+    INFO("Each field should carry the kind, offset and target the script reported");
+    REQUIRE(seen->fields.size() == 7);
+    REQUIRE(
+        (seen->fields[0].name == "Target" && seen->fields[0].type.kind == Kind::Entity && seen->fields[0].offset == 0));
+    REQUIRE((seen->fields[1].type.kind == Kind::Reference && seen->fields[1].type.target == "Fenrir::Mesh" &&
+             seen->fields[1].offset == 16));
+    REQUIRE((seen->fields[2].type.kind == Kind::FixedString && seen->fields[2].type.count == 16 &&
+             seen->fields[2].offset == 24));
+    REQUIRE((seen->fields[3].type.kind == Kind::Struct && seen->fields[3].type.type == spot));
+    REQUIRE(
+        (seen->fields[4].type.kind == Kind::Struct && seen->fields[4].type.type == types.Find("Fenrir::Math::Vec3")));
+    REQUIRE((seen->fields[5].name == "Frames" && seen->fields[5].transient && !seen->fields[0].transient));
+    REQUIRE((seen->fields[6].type.kind == Kind::Array && seen->fields[6].type.count == 2 &&
+             seen->fields[6].type.element != nullptr && seen->fields[6].type.element->kind == Kind::I32));
+
+    INFO("Its default should be the bytes of its new T()");
+    std::vector<std::byte> constructed(seen->size);
+    seen->Construct(constructed.data());
+    REQUIRE(constructed == Seen().defaults);
+
+    INFO("ComponentType::ForName should find the component the ECS stores");
+    const auto component = ComponentType::ForName(types, "Rules.Seen");
+    REQUIRE(component.has_value());
+    REQUIRE((component->IsDynamic() && component->Size() == 72));
+    const auto entity = world.Entities().CreateEntity().GetId();
+    REQUIRE(world.Entities().Add(*component, entity));
+    REQUIRE(world.Has("Rules.Seen", entity));
+    INFO("NameOf should name it back, since it is the registration's own type");
+    REQUIRE(ComponentType::NameOf(types, *component) == std::optional<std::string_view>("Rules.Seen"));
+}
+
+TEST_CASE("forget unregisters a generation's descriptions, and the next admission registers them again",
+          "[script-data][types]")
+{
+    World world;
+    LiteralAssembly assembly;
+    assembly.components = {Seen()};
+    assembly.structs = {Spot()};
+    const auto& types = world.headless.Get().GetResource<TypeRegistry>();
+    const std::size_t before = ScriptTypeCount(types);
+    REQUIRE(world.Admit(assembly).Succeeded());
+    REQUIRE(ScriptTypeCount(types) == before + 2);
+
+    world.ReleaseGeneration();
+
+    INFO("Forget should unregister the component and the struct");
+    REQUIRE((types.Find("Rules.Seen") == nullptr && types.Find("Rules.Spot") == nullptr));
+    REQUIRE(!ComponentType::ForName(types, "Rules.Seen").has_value());
+    REQUIRE(ScriptTypeCount(types) == before);
+
+    INFO("The next generation should register them again");
+    const auto again = world.Admit(assembly);
+    INFO(again.diagnostic);
+    REQUIRE(again.Succeeded());
+    REQUIRE((types.Find("Rules.Seen") != nullptr && ComponentType::ForName(types, "Rules.Seen").has_value()));
+}
+
+TEST_CASE("a component holding another component by value registers the held one first", "[script-data][types]")
+{
+    World world;
+    LiteralAssembly assembly;
+    ScriptComponentDescription outer{"Rules.Outer", 16, 4};
+    outer.fields = {Field("Inner", Kind::Struct, 0, 8, "Rules.Inner"), Field("Spot", Kind::Struct, 8, 8, "Rules.Spot")};
+    ScriptComponentDescription inner{"Rules.Inner", 8, 4};
+    inner.fields = {Field("Spot", Kind::Struct, 0, 8, "Rules.Spot")};
+    // The holder first, so the order the report gives is not the order they register in.
+    assembly.components = {outer, inner};
+    assembly.structs = {Spot()};
+
+    const auto result = world.Admit(assembly);
+    INFO(result.diagnostic);
+    REQUIRE(result.Succeeded());
+    const auto& types = world.headless.Get().GetResource<TypeRegistry>();
+    REQUIRE(types.Find("Rules.Outer")->fields[0].type.type == types.Find("Rules.Inner"));
+
+    INFO("Forget should unregister them all, holders first");
+    world.ReleaseGeneration();
+    REQUIRE((types.Find("Rules.Outer") == nullptr && types.Find("Rules.Inner") == nullptr &&
+             types.Find("Rules.Spot") == nullptr));
+}
+
+TEST_CASE("a report whose descriptions cannot be made is refused whole, leaving the type registry unchanged",
+          "[script-data][types]")
+{
+    World world;
+    LiteralAssembly assembly;
+    auto seen = Seen();
+    std::string expected;
+    const int refusal = GENERATE(0, 1, 2, 3, 4, 5);
+    switch (refusal)
+    {
+    case 0:
+        seen.fields[3].target = "Rules.Nowhere";
+        expected = "The field 'Spot' of the script type 'Rules.Seen' holds the struct 'Rules.Nowhere', which neither "
+                   "the script nor the engine describes.";
+        break;
+    case 1:
+        seen.fields[0].size = 8;
+        expected = "The field 'Target' of the script type 'Rules.Seen' takes 8 bytes, but its kind, entity, takes 16.";
+        break;
+    case 2:
+        seen.fields[6].offset = 68;
+        expected = "The field 'Slots' of the script type 'Rules.Seen' ends past the type's 72 bytes.";
+        break;
+    case 3:
+        seen.name = "Fenrir::Transform";
+        expected =
+            "The script defines a component 'Fenrir::Transform', but the engine already has a type of that name, "
+            "from FenrirECS.";
+        break;
+    case 4:
+        seen.defaults.resize(4);
+        expected = "The script component 'Rules.Seen' reported 4 bytes of defaults for a size of 72.";
+        break;
+    case 5:
+        seen.fields[1].kind = Kind::String;
+        expected =
+            "The field 'Weapon' of the script type 'Rules.Seen' is of kind string, which a component cannot hold.";
+        break;
+    default:
+        break;
+    }
+    assembly.components = {seen, Component("Rules.Plain")};
+    assembly.structs = {Spot()};
+    const auto& types = world.headless.Get().GetResource<TypeRegistry>();
+    const std::size_t before = ScriptTypeCount(types);
+
+    const auto result = world.Admit(assembly);
+
+    INFO("Refusal " << refusal << " should refuse the whole report");
+    REQUIRE(!result.Succeeded());
+    REQUIRE(result.diagnostic == expected);
+    INFO("Nothing of it should be registered, in either registry");
+    REQUIRE(ScriptTypeCount(types) == before);
+    REQUIRE((types.Find("Rules.Plain") == nullptr && types.Find("Rules.Spot") == nullptr));
+    REQUIRE(world.ScriptDefinedCount() == 0);
+}
+
+// The C# data asset types a report carries (ADR-0083): each entry, as DataAssetCodec.Entry writes it in the tree
+// encoding, is admitted all or nothing with the rest of the report, as a tree-backed description with its upgraders
+// bound to the script's Upgrade, and Forget takes them away again.
+namespace
+{
+    using Fenrir::Detail::DataAssetStore;
+
+    // One description entry, as JSON5, with the members every entry has.
+    struct AssetEntry
+    {
+        std::string name;
+        std::string base = "null";
+        int version = 1;
+        std::string fields = "[]";
+        std::string structs = "[]";
+        std::string enums = "[]";
+        std::string upgraders = "[]";
+
+        [[nodiscard]] std::string Text() const
+        {
+            return "{name: \"" + name + "\", version: " + std::to_string(version) + ", formerly: [], base: " + base +
+                   ", transient: false, editorOnly: false, fields: " + fields + ", structs: " + structs +
+                   ", enums: " + enums + ", upgraders: " + upgraders + ", default: {}}";
+        }
+    };
+
+    // `json5` in the tree encoding, as the script hands an entry over.
+    std::vector<std::byte> Encoded(App& app, const std::string& json5)
+    {
+        auto read = Serialisation::ReadText(json5, "entry", *app.Logger());
+        INFO("The test's entry should be JSON5: " << json5);
+        REQUIRE(read.tree.has_value());
+        return Serialisation::EncodeTree(*read.tree, Serialisation::Trivia::Drop);
+    }
+
+    // A base with a field of most kinds a data asset holds: a string, an enum and a struct of the script's, a list,
+    // an optional, a reference to an asset kind and an engine struct.
+    AssetEntry Item()
+    {
+        AssetEntry item;
+        item.name = "Test.Item";
+        item.fields = R"([
+            {name: "Name", type: {kind: "string"}, display: "Item name"},
+            {name: "Rarity", type: {kind: "enum", target: "Test.Rarity"}},
+            {name: "Stats", type: {kind: "struct", target: "Test.Stats"}},
+            {name: "Levels", type: {kind: "list", element: {kind: "struct", target: "Test.Stats"}}},
+            {name: "Charges", type: {kind: "optional", element: {kind: "i32"}}},
+            {name: "Model", type: {kind: "reference", target: "Fenrir::Mesh"}},
+            {name: "Offset", type: {kind: "struct", target: "Fenrir::Math::Vec3"}},
+        ])";
+        item.structs = R"([{name: "Test.Stats", fields: [
+            {name: "Speed", type: {kind: "f32"}, range: [0, 10]},
+            {name: "Tags", type: {kind: "list", element: {kind: "string"}}},
+        ]}])";
+        item.enums =
+            R"([{name: "Test.Rarity", kind: "u8", enumerators: [{name: "Common", value: 0}, {name: "Rare", value: 1}]}])";
+        return item;
+    }
+
+    // A subtype at version 3 with upgraders from 1 and 2, referring to its base.
+    AssetEntry Weapon()
+    {
+        AssetEntry weapon;
+        weapon.name = "Test.Weapon";
+        weapon.base = "\"Test.Item\"";
+        weapon.version = 3;
+        weapon.upgraders = "[1, 2]";
+        weapon.fields = R"([
+            {name: "Damage", type: {kind: "i32"}, formerly: ["Dmg"], range: [0, 100]},
+            {name: "Ammo", type: {kind: "reference", target: "Test.Item"}},
+        ])";
+        return weapon;
+    }
+
+    // The world, told the store's asset kinds and what it holds, and an assembly whose Upgrade marks each step it
+    // takes in the tree.
+    struct AssetWorld
+    {
+        World world;
+        LiteralAssembly assembly;
+        std::vector<std::pair<std::string, std::uint32_t>> steps;
+        // What the store says holds a type: a reason by name.
+        std::shared_ptr<std::map<std::string, std::string>> held =
+            std::make_shared<std::map<std::string, std::string>>();
+
+        AssetWorld()
+        {
+            DataAssetStore store;
+            store.assetKinds = {"Fenrir::Mesh"};
+            store.typeHeld = {[held = held](App&, std::string_view name) -> std::optional<std::string> {
+                const auto found = held->find(std::string(name));
+                return found == held->end() ? std::nullopt : std::optional<std::string>(found->second);
+            }};
+            world.data.SetDataAssetStore(std::move(store));
+            assembly.upgrade = [this](std::string_view type, std::uint32_t from,
+                                      std::span<const std::byte> bytes) -> Iris::CallResult<std::vector<std::byte>> {
+                steps.emplace_back(std::string(type), from);
+                auto tree = Serialisation::DecodeTree(bytes, "upgrade", *world.headless.Get().Logger()).tree;
+                if (!tree)
+                {
+                    return {Iris::CallStatus::InvalidArgument, std::nullopt, "not a tree", false};
+                }
+                tree->AsObject().Add("from" + std::to_string(from), true);
+                return {Iris::CallStatus::Success,
+                        Serialisation::EncodeTree(*tree, Serialisation::Trivia::Drop),
+                        {},
+                        false};
+            };
+        }
+
+        void Report(const std::vector<AssetEntry>& entries)
+        {
+            assembly.dataAssets.clear();
+            for (const auto& entry : entries)
+            {
+                assembly.dataAssets.push_back(Encoded(world.headless.Get(), entry.Text()));
+            }
+        }
+
+        [[nodiscard]] TypeRegistry& Types()
+        {
+            return world.headless.Get().GetResource<TypeRegistry>();
+        }
+
+        // Whether none of the names a sound report of Item and Weapon registers is registered.
+        [[nodiscard]] bool NoneRegistered()
+        {
+            for (const char* name : {"Test.Item", "Test.Weapon", "Test.Stats", "Test.Rarity", "Rules.Plain"})
+            {
+                if (Types().Find(name) != nullptr)
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+    };
+} // namespace
+
+TEST_CASE("admission registers each data asset type as a tree-backed description, with its structs and enums",
+          "[script-data][data-assets]")
+{
+    AssetWorld test;
+    test.Report({Item(), Weapon()});
+
+    const auto result = test.world.Admit(test.assembly);
+    INFO("The sound report should be admitted: " << result.diagnostic);
+    REQUIRE(result.Succeeded());
+
+    auto& types = test.Types();
+    const TypeDescription* weapon = types.Find("Test.Weapon");
+    const TypeDescription* item = types.Find("Test.Item");
+    REQUIRE((weapon != nullptr && item != nullptr));
+    INFO("Both should be tree-backed data asset types, the subtype is-a its base, at its version");
+    REQUIRE(
+        (weapon->treeBacked && weapon->role == Role::DataAsset && weapon->version == 3 && weapon->base == "Test.Item"));
+    REQUIRE((item->treeBacked && item->base.empty() && !item->defaultTree.empty()));
+    REQUIRE(types.IsA("Test.Weapon", "Test.Item"));
+
+    INFO("Each field should carry its kind, target and metadata, and no offset");
+    REQUIRE(item->fields.size() == 7);
+    REQUIRE((item->fields[0].type.kind == Kind::String && item->fields[0].metadata.display == "Item name"));
+    REQUIRE((item->fields[1].type.kind == Kind::Enum && item->fields[1].type.type == types.Find("Test.Rarity")));
+    REQUIRE((item->fields[2].type.kind == Kind::Struct && item->fields[2].type.type == types.Find("Test.Stats")));
+    REQUIRE(
+        (item->fields[3].type.kind == Kind::List && item->fields[3].type.element->type == types.Find("Test.Stats")));
+    REQUIRE((item->fields[4].type.kind == Kind::Optional && item->fields[4].type.element->kind == Kind::I32));
+    REQUIRE((item->fields[5].type.kind == Kind::Reference && item->fields[5].type.target == "Fenrir::Mesh"));
+    REQUIRE(item->fields[6].type.type == types.Find("Fenrir::Math::Vec3"));
+    REQUIRE((weapon->fields[0].formerly.size() == 1 && weapon->fields[0].formerly[0] == "Dmg" &&
+             weapon->fields[0].metadata.range.has_value() && weapon->fields[0].metadata.range->max == 100.0));
+    for (const FieldInfo& field : item->fields)
+    {
+        REQUIRE(field.offset == 0);
+    }
+
+    INFO("The struct should be a tree-backed nested type, the enum an enum of its kind");
+    const TypeDescription* stats = types.Find("Test.Stats");
+    REQUIRE((stats->treeBacked && stats->role == Role::Nested && stats->fields.size() == 2));
+    const TypeDescription* rarity = types.Find("Test.Rarity");
+    REQUIRE((rarity->role == Role::Enum && rarity->underlying == Kind::U8 && rarity->enumerators.size() == 2 &&
+             rarity->enumerators[1].name == "Rare"));
+}
+
+TEST_CASE("a data asset type's upgraders run the script's Upgrade, one step at a time", "[script-data][data-assets]")
+{
+    AssetWorld test;
+    test.Report({Item(), Weapon()});
+    {
+        const auto admitted = test.world.Admit(test.assembly);
+        INFO("The sound report should be admitted: " << admitted.diagnostic);
+        REQUIRE(admitted.Succeeded());
+    }
+
+    Serialisation::Value tree = Serialisation::Object{};
+    tree.AsObject().Add("Dmg", 4);
+    const auto upgraded = Serialisation::Upgrade(test.Types(), "Test.Weapon", 1, tree, "weapon.asset.json5",
+                                                 *test.world.headless.Get().Logger());
+
+    INFO("Both steps should run in the script, in order, and their trees come back");
+    REQUIRE(upgraded.status == Serialisation::UpgradeStatus::Succeeded);
+    REQUIRE(upgraded.version == 3);
+    REQUIRE(test.steps == std::vector<std::pair<std::string, std::uint32_t>>{{"Test.Weapon", 1}, {"Test.Weapon", 2}});
+    REQUIRE((tree.AsObject().Find("Dmg") != nullptr && tree.AsObject().Find("from1") != nullptr &&
+             tree.AsObject().Find("from2") != nullptr));
+}
+
+TEST_CASE("a data asset report that breaks a rule is refused whole, leaving the registry as forget would",
+          "[script-data][data-assets]")
+{
+    AssetWorld test;
+    std::vector<AssetEntry> entries = {Item(), Weapon()};
+    std::string expected;
+    const int refusal = GENERATE(range(0, 11));
+    switch (refusal)
+    {
+    case 0:
+        entries.push_back(Item());
+        expected = "The script reported the data asset type 'Test.Item' more than once.";
+        break;
+    case 1:
+        entries[0].name = "Fenrir::Transform";
+        expected = "The script defines a data asset type 'Fenrir::Transform', but the engine already has a type of "
+                   "that name, from FenrirECS.";
+        break;
+    case 2:
+        entries[1].base = "\"Test.Missing\"";
+        expected = "The C# data asset type 'Test.Weapon' extends 'Test.Missing', which is not a data asset type the "
+                   "engine has or the script reports before it.";
+        break;
+    case 3:
+        entries[1].base = "\"Fenrir::Transform\"";
+        expected = "The C# data asset type 'Test.Weapon' extends 'Fenrir::Transform', which is not a data asset type "
+                   "the engine has or the script reports before it.";
+        break;
+    case 4:
+        std::swap(entries[0], entries[1]);
+        expected = "The C# data asset type 'Test.Weapon' extends 'Test.Item', which is not a data asset type the "
+                   "engine has or the script reports before it.";
+        break;
+    case 5:
+        entries[1].fields = R"([{name: "Owner", type: {kind: "entity"}}])";
+        expected = "The field 'Owner' of the script's data asset type 'Test.Weapon' holds an entity, which a data "
+                   "asset never does (ADR-0075).";
+        break;
+    case 6:
+        entries[1].fields = R"([{name: "Ammo", type: {kind: "reference", target: "Test.Nowhere"}}])";
+        expected = "The field 'Ammo' of the script's data asset type 'Test.Weapon' refers to 'Test.Nowhere', which is "
+                   "neither a data asset type the engine or the script has nor an asset kind.";
+        break;
+    case 7:
+        entries[1].version = 4;
+        entries[1].upgraders = "[1, 3]";
+        expected = "The C# data asset type 'Test.Weapon' is at version 4 with upgraders from [1, 3], which are not "
+                   "consecutive below it: they must step one version at a time, with no gap, up to version 4.";
+        break;
+    case 8:
+        entries[1].upgraders = "[1]";
+        expected = "The C# data asset type 'Test.Weapon' is at version 3 with upgraders from [1], which are not "
+                   "consecutive below it: they must step one version at a time, with no gap, up to version 3.";
+        break;
+    case 9:
+        entries[0].name = "Rules.Plain";
+        entries[1].base = "\"Rules.Plain\"";
+        expected = "The script reported the data asset type 'Rules.Plain', but also a component, struct or event of "
+                   "that name.";
+        break;
+    case 10:
+        entries[1].fields = R"([{name: "Raw", type: {kind: "pointer"}}])";
+        expected = "The field 'Raw' of the script's data asset type 'Test.Weapon' is of the kind pointer, which a C# "
+                   "data asset type cannot hold.";
+        break;
+    default:
+        break;
+    }
+    test.Report(entries);
+    // A component beside them, so the refusal is seen to take the whole report.
+    test.assembly.components = {Component("Rules.Plain")};
+
+    const auto result = test.world.Admit(test.assembly);
+
+    INFO("Refusal " << refusal << " should refuse the whole report");
+    REQUIRE(!result.Succeeded());
+    REQUIRE(result.diagnostic == expected);
+    INFO("Nothing of it should be registered, in either registry, nothing upgraded, and the codecs dropped");
+    REQUIRE(test.NoneRegistered());
+    REQUIRE(test.world.ScriptDefinedCount() == 0);
+    REQUIRE(test.steps.empty());
+    REQUIRE(test.assembly.forgets == 1);
+}
+
+TEST_CASE("data asset types with upgraders are refused from an assembly with no Upgrade", "[script-data][data-assets]")
+{
+    AssetWorld test;
+    test.Report({Item(), Weapon()});
+    test.assembly.upgrade = nullptr;
+
+    const auto result = test.world.Admit(test.assembly);
+
+    INFO("The report should be refused for want of Upgrade, leaving nothing registered: " << result.diagnostic);
+    REQUIRE(!result.Succeeded());
+    REQUIRE(result.diagnostic.find("has no Upgrade") != std::string::npos);
+    REQUIRE(test.NoneRegistered());
+}
+
+TEST_CASE("forget removes a generation's data asset types and upgraders, and a reload registers the new shape",
+          "[script-data][data-assets]")
+{
+    AssetWorld test;
+    test.Report({Item(), Weapon()});
+    {
+        const auto admitted = test.world.Admit(test.assembly);
+        INFO("The sound report should be admitted: " << admitted.diagnostic);
+        REQUIRE(admitted.Succeeded());
+    }
+
+    test.world.ReleaseGeneration();
+
+    INFO("Forget should drop the codecs and unregister every type, and the upgraders with them");
+    REQUIRE(test.assembly.forgets == 1);
+    REQUIRE(test.NoneRegistered());
+    REQUIRE(test.Types().Attachment<Serialisation::UpgradersTag>("Test.Weapon") == nullptr);
+
+    INFO("The next generation's changed shape should be registered in their place");
+    AssetEntry changed = Weapon();
+    changed.version = 4;
+    changed.upgraders = "[1, 2, 3]";
+    changed.fields = R"([{name: "Power", type: {kind: "f32"}}])";
+    test.Report({Item(), changed});
+    const auto again = test.world.Admit(test.assembly);
+    INFO("The changed shape should be admitted: " << again.diagnostic);
+    REQUIRE(again.Succeeded());
+    const TypeDescription* weapon = test.Types().Find("Test.Weapon");
+    REQUIRE((weapon != nullptr && weapon->version == 4 && weapon->fields.size() == 1 &&
+             weapon->fields[0].name == "Power" && weapon->fields[0].type.kind == Kind::F32));
+    const auto* upgraders = test.Types().Attachment<Serialisation::UpgradersTag>("Test.Weapon");
+    REQUIRE((upgraders != nullptr && upgraders->size() == 3));
+}
+
+TEST_CASE("forget keeps a data asset type live records hold, with a warning, until a later forget finds it free",
+          "[script-data][data-assets]")
+{
+    AssetWorld test;
+    test.Report({Item(), Weapon()});
+    {
+        const auto admitted = test.world.Admit(test.assembly);
+        INFO("The sound report should be admitted: " << admitted.diagnostic);
+        REQUIRE(admitted.Succeeded());
+    }
+    (*test.held)["Test.Weapon"] = "a live record of it is loaded";
+
+    test.world.ReleaseGeneration();
+
+    INFO("The held type should stay, and what it extends and holds with it; its upgraders should go");
+    auto& types = test.Types();
+    REQUIRE((types.Find("Test.Weapon") != nullptr && types.Find("Test.Item") != nullptr &&
+             types.Find("Test.Stats") != nullptr));
+    REQUIRE(types.Attachment<Serialisation::UpgradersTag>("Test.Weapon") == nullptr);
+    REQUIRE(test.world.headless.Logger().Contains(Testing::LogLevel::Warn,
+                                                  "the C# data asset type 'Test.Weapon' stays registered, since a live "
+                                                  "record of it is loaded"));
+
+    INFO("A next generation of the same name should be refused while the type is kept");
+    const auto refused = test.world.Admit(test.assembly);
+    REQUIRE(!refused.Succeeded());
+    REQUIRE(refused.diagnostic.find("kept while live data holds it") != std::string::npos);
+
+    INFO("Once nothing holds it, the next forget should take it all away");
+    test.held->clear();
+    test.world.ReleaseGeneration();
+    REQUIRE(test.NoneRegistered());
+    {
+        const auto admitted = test.world.Admit(test.assembly);
+        INFO("The sound report should be admitted: " << admitted.diagnostic);
+        REQUIRE(admitted.Succeeded());
+    }
 }
