@@ -187,7 +187,7 @@ namespace Fenrir::Generated::FenrirAssetsTypes
 
     // Fenrir::AssetsConfig
     constexpr Fenrir::FieldInfo Fenrir_AssetsConfig_Fields[] = {
-        {.name = "root", .type = {.kind = Fenrir::Kind::Path}, .doc = "The asset root: the directory relative asset paths resolve against. Empty means `assets/` beside the executable. A relative root is taken relative to the working directory when the store is made."},
+        {.name = "root", .type = {.kind = Fenrir::Kind::Path}, .doc = "The asset root: the directory relative asset paths resolve against. Empty means `assets/` beside the executable, or beside the project file when `Project::Get` fills the config from one. A relative root is taken relative to the working directory when the store is made; one a project file sets is relative to that file."},
         {.name = "hotReload", .type = {.kind = Fenrir::Kind::Bool}, .doc = "Whether the store watches every file it loaded and reloads one in place, between frames, when it changes on disk (ADR-0081). Off, Assets::Install adds no system and nothing is watched; a cooked build turns it off."},
         {.name = "reloadInterval", .type = {.kind = Fenrir::Kind::I64}, .doc = "How often each watched file is looked at, in milliseconds. Zero looks every frame.", .metadata = {.units = "ms"}},
         {.name = "reloadDebounce", .type = {.kind = Fenrir::Kind::I64}, .doc = "How long a changed file must stay unchanged, and openable, before it is reloaded, in milliseconds.", .metadata = {.units = "ms"}},
@@ -315,6 +315,30 @@ namespace Fenrir::Generated::FenrirAssetsTypes
         .doc = "A texture parameter's value: an image and the sampler it is read with. An empty image stands for the shader's default texture (`white`, `black` or `normal`, from GetShaderParameters), which the renderer binds.",
         .fields = Fenrir_MaterialTexture_Fields,
     };
+
+    // Fenrir::ProjectConfig
+    constexpr Fenrir::FieldInfo Fenrir_ProjectConfig_Fields[] = {
+        {.name = "name", .type = {.kind = Fenrir::Kind::String}, .doc = "The project's name."},
+        {.name = "firstScene", .type = {.kind = Fenrir::Kind::String}, .doc = "The scene the game starts in, as an asset path the game hands to `LoadScene`."},
+    };
+    void Fenrir_ProjectConfig_Visit(void* instance, Fenrir::FieldVisitor& visitor)
+    {
+        auto& value = *static_cast<Fenrir::ProjectConfig*>(instance);
+        visitor.Field(Fenrir_ProjectConfig_Fields[0], Fenrir::ValueRef(&value.name, Fenrir_ProjectConfig_Fields[0].type));
+        visitor.Field(Fenrir_ProjectConfig_Fields[1], Fenrir::ValueRef(&value.firstScene, Fenrir_ProjectConfig_Fields[1].type));
+    }
+    constexpr Fenrir::TypeDescription Fenrir_ProjectConfig{
+        .name = "Fenrir::ProjectConfig",
+        .package = "FenrirAssets",
+        .role = Fenrir::Role::Settings,
+        .size = sizeof(Fenrir::ProjectConfig),
+        .alignment = alignof(Fenrir::ProjectConfig),
+        .construct = &Fenrir::ConstructValue<Fenrir::ProjectConfig>,
+        .destroy = &Fenrir::DestroyValue<Fenrir::ProjectConfig>,
+        .doc = "The project's own settings (ADR-0084): the one settings type a project file holds that is no package's Install config. The engine reads neither field; the game does.",
+        .fields = Fenrir_ProjectConfig_Fields,
+        .visit = &Fenrir_ProjectConfig_Visit,
+    };
 } // namespace Fenrir::Generated::FenrirAssetsTypes
 
 const Fenrir::TypeDescription& Fenrir::Describe<Fenrir::AssetHandle<Fenrir::BoneMask>>::Description() noexcept
@@ -392,6 +416,11 @@ const Fenrir::TypeDescription& Fenrir::Describe<Fenrir::MaterialTexture>::Descri
     return Fenrir::Generated::FenrirAssetsTypes::Fenrir_MaterialTexture;
 }
 
+const Fenrir::TypeDescription& Fenrir::Describe<Fenrir::ProjectConfig>::Description() noexcept
+{
+    return Fenrir::Generated::FenrirAssetsTypes::Fenrir_ProjectConfig;
+}
+
 bool Fenrir::Generated::RegisterFenrirAssetsTypes(Fenrir::TypeRegistry& registry)
 {
     bool registered = true;
@@ -428,6 +457,8 @@ bool Fenrir::Generated::RegisterFenrirAssetsTypes(Fenrir::TypeRegistry& registry
         registered = registry.Register(FenrirAssetsTypes::Fenrir_SamplerDescription) && registered;
     if (registry.Find(FenrirAssetsTypes::Fenrir_MaterialTexture.name) != &FenrirAssetsTypes::Fenrir_MaterialTexture)
         registered = registry.Register(FenrirAssetsTypes::Fenrir_MaterialTexture) && registered;
+    if (registry.Find(FenrirAssetsTypes::Fenrir_ProjectConfig.name) != &FenrirAssetsTypes::Fenrir_ProjectConfig)
+        registered = registry.Register(FenrirAssetsTypes::Fenrir_ProjectConfig) && registered;
     return registered;
 }
 

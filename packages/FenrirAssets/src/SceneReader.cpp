@@ -53,40 +53,6 @@ namespace Fenrir
 
         using Detail::Append;
 
-        // The version a component's or resource's entry was written at (1 when it has none), and whether its
-        // `version` could be read.
-        struct EntryVersion
-        {
-            std::uint32_t version = 1;
-            bool readable = true;
-        };
-
-        // Takes `version` out of `entry`, an entry's object, and reads it; an entry that is not an object has none.
-        EntryVersion TakeVersion(Ser::Value& entry)
-        {
-            if (entry.Kind() != Ser::ValueKind::Object)
-            {
-                return {};
-            }
-            std::vector<Ser::Member>& members = entry.AsObject().members;
-            for (auto member = members.begin(); member != members.end(); ++member)
-            {
-                if (member->key != "version")
-                {
-                    continue;
-                }
-                const std::optional<std::uint64_t> read =
-                    Detail::PositiveWhole(&member->value, std::numeric_limits<std::uint32_t>::max());
-                if (!read)
-                {
-                    return {1, false};
-                }
-                members.erase(member);
-                return {static_cast<std::uint32_t>(*read), true};
-            }
-            return {};
-        }
-
         // The instance a block names, as `instance`: its source as written, and its asset path, which the chain of
         // files being read is checked against.
         struct BlockInstance
@@ -338,7 +304,7 @@ namespace Fenrir
             // Upgrades `tree`, an entry of `type` written at `version`, then fills `value`, an instance of the type,
             // from it: its references through the store, its `entity` fields through the id map. `where` names the
             // entry in a diagnostic.
-            void Fill(Ser::Value& tree, const TypeDescription& type, const EntryVersion& version, void* value,
+            void Fill(Ser::Value& tree, const TypeDescription& type, const Detail::EntryVersion& version, void* value,
                       const std::string& where)
             {
                 if (!version.readable)
@@ -800,12 +766,13 @@ namespace Fenrir
                                            spelled, member.key));
                     }
                     std::vector<std::byte> tree = Ser::EncodeTree(member.value, Ser::Trivia::Keep);
-                    unknown.components.push_back({member.key, TakeVersion(member.value).version, std::move(tree)});
+                    unknown.components.push_back(
+                        {member.key, Detail::TakeVersion(member.value).version, std::move(tree)});
                     ++result.unknownComponentsKept;
                     return;
                 }
 
-                const EntryVersion version = TakeVersion(member.value);
+                const Detail::EntryVersion version = Detail::TakeVersion(member.value);
                 EntityList& entities = scene.GetEntityList();
                 // Name and Transform are there already, from CompleteEntity; any other is added default.
                 const bool had = entities.Has(*component, entity);
@@ -833,7 +800,7 @@ namespace Fenrir
                 }
                 for (Ser::Member& member : resources.AsObject().members)
                 {
-                    const EntryVersion version = TakeVersion(member.value);
+                    const Detail::EntryVersion version = Detail::TakeVersion(member.value);
                     const TypeDescription* type = registry.Find(member.key);
                     void* resource = nullptr;
                     if (type != nullptr && type->role == Role::SceneResource)
@@ -1139,7 +1106,7 @@ namespace Fenrir
             return nullptr;
         }
         Ser::Value* data = nullptr;
-        if (const std::optional<Detail::SceneEnvelopeProblem> problem = Detail::CheckSceneEnvelope(*tree.tree, data))
+        if (const std::optional<Detail::EnvelopeProblem> problem = Detail::CheckSceneEnvelope(*tree.tree, data))
         {
             logger.Error("Could not {} '{}': {}; they are left as they were", what, assetPath,
                          Ser::FormatDiagnostic(Detail::LocatedAt(Ser::DiagnosticSeverity::Error, fileKey, problem->node,
@@ -1654,7 +1621,7 @@ namespace Fenrir
                                               std::optional<std::uint64_t>* rootId)
     {
         Ser::Value* data = nullptr;
-        if (std::optional<Detail::SceneEnvelopeProblem> problem = Detail::CheckSceneEnvelope(tree, data))
+        if (std::optional<Detail::EnvelopeProblem> problem = Detail::CheckSceneEnvelope(tree, data))
         {
             FailSceneRead(named,
                           Detail::LocatedAt(Ser::DiagnosticSeverity::Error, fileKey, problem->node, tree,

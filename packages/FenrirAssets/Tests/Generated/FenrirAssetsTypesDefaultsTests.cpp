@@ -55,4 +55,12 @@ TEST_CASE("Fenrir::MaterialTexture, default-constructed through its registration
     });
 }
 
+TEST_CASE("Fenrir::ProjectConfig, default-constructed through its registration, has its description's defaults", "[types][defaults]")
+{
+    Fenrir::Testing::CheckDefaults(Fenrir::Describe<Fenrir::ProjectConfig>::Description(), {
+        {"name", std::string("")},
+        {"firstScene", std::string("")},
+    });
+}
+
 // clang-format on

@@ -115,6 +115,30 @@ namespace Fenrir::Generated::DataAssetsTestPackageTypes
         .visit = &AssetsTest_BannerData_Visit,
     };
 
+    // AssetsTest::ColourGrading
+    constexpr Fenrir::FieldInfo AssetsTest_ColourGrading_Fields[] = {
+        {.name = "lut", .type = {.kind = Fenrir::Kind::Path}},
+        {.name = "strength", .type = {.kind = Fenrir::Kind::F32}},
+    };
+    void AssetsTest_ColourGrading_Visit(void* instance, Fenrir::FieldVisitor& visitor)
+    {
+        auto& value = *static_cast<AssetsTest::ColourGrading*>(instance);
+        visitor.Field(AssetsTest_ColourGrading_Fields[0], Fenrir::ValueRef(&value.lut, AssetsTest_ColourGrading_Fields[0].type));
+        visitor.Field(AssetsTest_ColourGrading_Fields[1], Fenrir::ValueRef(&value.strength, AssetsTest_ColourGrading_Fields[1].type));
+    }
+    constexpr Fenrir::TypeDescription AssetsTest_ColourGrading{
+        .name = "AssetsTest::ColourGrading",
+        .package = "DataAssetsTestPackage",
+        .role = Fenrir::Role::Nested,
+        .size = sizeof(AssetsTest::ColourGrading),
+        .alignment = alignof(AssetsTest::ColourGrading),
+        .construct = &Fenrir::ConstructValue<AssetsTest::ColourGrading>,
+        .destroy = &Fenrir::DestroyValue<AssetsTest::ColourGrading>,
+        .doc = "A nested struct of a settings type, holding a path of its own.",
+        .fields = AssetsTest_ColourGrading_Fields,
+        .visit = &AssetsTest_ColourGrading_Visit,
+    };
+
     // AssetsTest::Decal
     static_assert(sizeof(AssetsTest::Decal) == 16 && alignof(AssetsTest::Decal) == 4,
                   "AssetsTest::Decal is not the layout DataAssetsTestPackage.api.json describes: regenerate the description, then this registration");
@@ -170,6 +194,41 @@ namespace Fenrir::Generated::DataAssetsTestPackageTypes
         .destroy = &Fenrir::DestroyValue<AssetsTest::FrameCounter>,
         .doc = "Run-time bookkeeping a scene file never holds.",
         .fields = AssetsTest_FrameCounter_Fields,
+    };
+
+    // AssetsTest::GraphicsSettings
+    constexpr Fenrir::ValueType AssetsTest_GraphicsSettings_shaderDirectories_Element{.kind = Fenrir::Kind::Path};
+    constexpr Fenrir::ValueType AssetsTest_GraphicsSettings_capture_Element{.kind = Fenrir::Kind::Path};
+    constexpr Fenrir::FieldInfo AssetsTest_GraphicsSettings_Fields[] = {
+        {.name = "shadowResolution", .type = {.kind = Fenrir::Kind::I32}},
+        {.name = "bloom", .type = {.kind = Fenrir::Kind::Bool}},
+        {.name = "skybox", .type = {.kind = Fenrir::Kind::Path}},
+        {.name = "shaderDirectories", .type = {.kind = Fenrir::Kind::List, .element = &AssetsTest_GraphicsSettings_shaderDirectories_Element, .list = &Fenrir::ListOperationsOf<decltype(AssetsTest::GraphicsSettings::shaderDirectories)::value_type>}},
+        {.name = "capture", .type = {.kind = Fenrir::Kind::Optional, .element = &AssetsTest_GraphicsSettings_capture_Element, .optional = &Fenrir::OptionalOperationsOf<decltype(AssetsTest::GraphicsSettings::capture)::value_type>}},
+        {.name = "grading", .type = {.kind = Fenrir::Kind::Struct, .type = &AssetsTest_ColourGrading}},
+    };
+    void AssetsTest_GraphicsSettings_Visit(void* instance, Fenrir::FieldVisitor& visitor)
+    {
+        auto& value = *static_cast<AssetsTest::GraphicsSettings*>(instance);
+        visitor.Field(AssetsTest_GraphicsSettings_Fields[0], Fenrir::ValueRef(&value.shadowResolution, AssetsTest_GraphicsSettings_Fields[0].type));
+        visitor.Field(AssetsTest_GraphicsSettings_Fields[1], Fenrir::ValueRef(&value.bloom, AssetsTest_GraphicsSettings_Fields[1].type));
+        visitor.Field(AssetsTest_GraphicsSettings_Fields[2], Fenrir::ValueRef(&value.skybox, AssetsTest_GraphicsSettings_Fields[2].type));
+        visitor.Field(AssetsTest_GraphicsSettings_Fields[3], Fenrir::ValueRef(&value.shaderDirectories, AssetsTest_GraphicsSettings_Fields[3].type));
+        visitor.Field(AssetsTest_GraphicsSettings_Fields[4], Fenrir::ValueRef(&value.capture, AssetsTest_GraphicsSettings_Fields[4].type));
+        visitor.Field(AssetsTest_GraphicsSettings_Fields[5], Fenrir::ValueRef(&value.grading, AssetsTest_GraphicsSettings_Fields[5].type));
+    }
+    constexpr Fenrir::TypeDescription AssetsTest_GraphicsSettings{
+        .name = "AssetsTest::GraphicsSettings",
+        .package = "DataAssetsTestPackage",
+        .role = Fenrir::Role::Settings,
+        .version = 2,
+        .size = sizeof(AssetsTest::GraphicsSettings),
+        .alignment = alignof(AssetsTest::GraphicsSettings),
+        .construct = &Fenrir::ConstructValue<AssetsTest::GraphicsSettings>,
+        .destroy = &Fenrir::DestroyValue<AssetsTest::GraphicsSettings>,
+        .doc = "A game's settings type at a version above 1, which a project file's entry spells before its fields: at version 1, `shadowResolution` was `shadowSize`. Its paths, alone, in a list, in an optional and in a nested struct, resolve against the project file.",
+        .fields = AssetsTest_GraphicsSettings_Fields,
+        .visit = &AssetsTest_GraphicsSettings_Visit,
     };
 
     // AssetsTest::Health
@@ -422,6 +481,11 @@ const Fenrir::TypeDescription& Fenrir::Describe<AssetsTest::BannerData>::Descrip
     return Fenrir::Generated::DataAssetsTestPackageTypes::AssetsTest_BannerData;
 }
 
+const Fenrir::TypeDescription& Fenrir::Describe<AssetsTest::ColourGrading>::Description() noexcept
+{
+    return Fenrir::Generated::DataAssetsTestPackageTypes::AssetsTest_ColourGrading;
+}
+
 const Fenrir::TypeDescription& Fenrir::Describe<AssetsTest::Decal>::Description() noexcept
 {
     return Fenrir::Generated::DataAssetsTestPackageTypes::AssetsTest_Decal;
@@ -435,6 +499,11 @@ const Fenrir::TypeDescription& Fenrir::Describe<AssetsTest::Follower>::Descripti
 const Fenrir::TypeDescription& Fenrir::Describe<AssetsTest::FrameCounter>::Description() noexcept
 {
     return Fenrir::Generated::DataAssetsTestPackageTypes::AssetsTest_FrameCounter;
+}
+
+const Fenrir::TypeDescription& Fenrir::Describe<AssetsTest::GraphicsSettings>::Description() noexcept
+{
+    return Fenrir::Generated::DataAssetsTestPackageTypes::AssetsTest_GraphicsSettings;
 }
 
 const Fenrir::TypeDescription& Fenrir::Describe<AssetsTest::Health>::Description() noexcept
@@ -498,12 +567,16 @@ bool Fenrir::Generated::RegisterDataAssetsTestPackageTypes(Fenrir::TypeRegistry&
         registered = registry.Register(DataAssetsTestPackageTypes::AssetsTest_Look) && registered;
     if (registry.Find(DataAssetsTestPackageTypes::AssetsTest_BannerData.name) != &DataAssetsTestPackageTypes::AssetsTest_BannerData)
         registered = registry.Register(DataAssetsTestPackageTypes::AssetsTest_BannerData) && registered;
+    if (registry.Find(DataAssetsTestPackageTypes::AssetsTest_ColourGrading.name) != &DataAssetsTestPackageTypes::AssetsTest_ColourGrading)
+        registered = registry.Register(DataAssetsTestPackageTypes::AssetsTest_ColourGrading) && registered;
     if (registry.Find(DataAssetsTestPackageTypes::AssetsTest_Decal.name) != &DataAssetsTestPackageTypes::AssetsTest_Decal)
         registered = registry.Register(DataAssetsTestPackageTypes::AssetsTest_Decal) && Fenrir::AttachComponent<AssetsTest::Decal>(registry, DataAssetsTestPackageTypes::AssetsTest_Decal) && registered;
     if (registry.Find(DataAssetsTestPackageTypes::AssetsTest_Follower.name) != &DataAssetsTestPackageTypes::AssetsTest_Follower)
         registered = registry.Register(DataAssetsTestPackageTypes::AssetsTest_Follower) && Fenrir::AttachComponent<AssetsTest::Follower>(registry, DataAssetsTestPackageTypes::AssetsTest_Follower) && registered;
     if (registry.Find(DataAssetsTestPackageTypes::AssetsTest_FrameCounter.name) != &DataAssetsTestPackageTypes::AssetsTest_FrameCounter)
         registered = registry.Register(DataAssetsTestPackageTypes::AssetsTest_FrameCounter) && Fenrir::AttachComponent<AssetsTest::FrameCounter>(registry, DataAssetsTestPackageTypes::AssetsTest_FrameCounter) && registered;
+    if (registry.Find(DataAssetsTestPackageTypes::AssetsTest_GraphicsSettings.name) != &DataAssetsTestPackageTypes::AssetsTest_GraphicsSettings)
+        registered = registry.Register(DataAssetsTestPackageTypes::AssetsTest_GraphicsSettings) && registered;
     if (registry.Find(DataAssetsTestPackageTypes::AssetsTest_Health.name) != &DataAssetsTestPackageTypes::AssetsTest_Health)
         registered = registry.Register(DataAssetsTestPackageTypes::AssetsTest_Health) && Fenrir::AttachComponent<AssetsTest::Health>(registry, DataAssetsTestPackageTypes::AssetsTest_Health) && registered;
     if (registry.Find(DataAssetsTestPackageTypes::AssetsTest_ShieldData.name) != &DataAssetsTestPackageTypes::AssetsTest_ShieldData)

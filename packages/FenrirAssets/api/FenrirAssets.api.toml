@@ -7,6 +7,7 @@ headers = [
     "../include/FenrirAssets/MaterialData.hpp",
     "../include/FenrirAssets/MeshData.hpp",
     "../include/FenrirAssets/AssetStore.hpp",
+    "../include/FenrirAssets/Project.hpp",
 ]
 
 [types]
@@ -17,6 +18,8 @@ headers = [
 "Fenrir::LodSettings" = "shared-struct"
 # Assets::Install's config, which a project file fills (ADR-0084).
 "Fenrir::AssetsConfig" = "settings"
+# The project's own name and first scene, which a project file holds beside the configs (ADR-0084).
+"Fenrir::ProjectConfig" = "settings"
 
 # Asset handles: every binding has its own handle type, so each is recorded by layout only (describe-api instantiates
 # the specialisations, which the headers never do).
@@ -43,4 +46,5 @@ includes = [
     "FenrirAssets/MaterialData.hpp",
     "FenrirAssets/MeshData.hpp",
     "FenrirAssets/AssetStore.hpp",
+    "FenrirAssets/Project.hpp",
 ]
