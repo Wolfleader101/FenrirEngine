@@ -70,6 +70,14 @@ target_include_directories(FenrirUI PUBLIC include PRIVATE src)
 target_link_libraries(FenrirUI PUBLIC FenrirPainter FenrirInput FenrirApp FenrirAssets
                                PRIVATE FenrirYoga FenrirWindow FenrirRenderer)
 
+# Its shared types (ADR-0042): `cmake --build <dir> --target fenrir-describe-api` regenerates api/FenrirUI.api.json,
+# which is committed.
+fenrir_describe_api(FenrirUI api/FenrirUI.api.toml)
+# Its type registration (ADR-0074), generated from that description: `cmake --build <dir> --target
+# fenrir-generate-type-registry` regenerates include/FenrirUI/Generated/ and src/Generated/.
+fenrir_generate_type_registry(FenrirUI api/FenrirUI.api.toml)
+target_sources(FenrirUI PRIVATE include/FenrirUI/Generated/FenrirUITypes.hpp src/Generated/FenrirUITypes.cpp)
+
 # Tests that use Catch2: only with -DFENRIR_BUILD_TESTS=ON (see the root CMakeLists.txt). The test support library,
 # FenrirUITestSupport, is built with them, for the UI scripting tests and UIDemo's tests too.
 if(FENRIR_BUILD_TESTS)
