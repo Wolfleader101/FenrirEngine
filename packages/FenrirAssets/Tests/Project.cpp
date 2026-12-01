@@ -221,9 +221,11 @@ TEST_CASE("A missing project file is one error, and every config keeps its defau
     const Fenrir::ProjectConfig game = project.Get<Fenrir::ProjectConfig>(defaults);
     const Fenrir::AssetsConfig assets = project.Get<Fenrir::AssetsConfig>();
 
+    INFO("one error, naming the file");
     REQUIRE(test.errors->size() == 1);
     REQUIRE(CountContaining(*test.errors, "absent.project.json5") == 1);
     REQUIRE(project.Diagnostics().size() == 1);
+    INFO("the caller's defaults stand");
     REQUIRE(game.name == "Defaulted");
     INFO("with no project file, the asset root stays empty: assets/ beside the executable");
     REQUIRE(assets.root.empty());
@@ -241,7 +243,9 @@ TEST_CASE("A file that is no project envelope is one error and sets nothing", "[
 })");
     Fenrir::Project project = test.Load("scene.project.json5");
 
+    INFO("nothing in its data is read");
     REQUIRE(project.Get<Fenrir::ProjectConfig>().name.empty());
+    INFO("one error, at its `type`");
     REQUIRE(test.errors->size() == 1);
     REQUIRE(CountContaining(*test.errors, "Fenrir::Project") == 1);
     REQUIRE(project.Diagnostics().size() == 1);
@@ -256,8 +260,10 @@ TEST_CASE("An upgrader registered on the project raises an older entry", "[asset
     REQUIRE(project.RegisterUpgrader<GraphicsSettings>(1, RenameShadowSize));
     const GraphicsSettings graphics = project.Get<GraphicsSettings>();
 
+    INFO("the renamed field reads under its new name, and the rest as written");
     REQUIRE(graphics.shadowResolution == 512);
     REQUIRE_FALSE(graphics.bloom);
+    INFO("the upgrade is clean");
     REQUIRE(project.Diagnostics().empty());
     REQUIRE(test.errors->empty());
     REQUIRE(test.warnings->empty());
@@ -280,6 +286,7 @@ TEST_CASE("An older entry with no upgrader is MissingStep, and the type keeps th
     INFO("one error, the missing step's");
     REQUIRE(CountOf(project.Diagnostics(), Fenrir::Serialisation::DiagnosticSeverity::Error) == 1);
     REQUIRE(test.errors->size() == 1);
+    REQUIRE(CountContaining(*test.errors, "has no upgrader from version 1") == 1);
     INFO("the other types in the file still read");
     REQUIRE(game.name == "Old Game");
 }
@@ -291,6 +298,7 @@ TEST_CASE("An upgrader that could never run is refused", "[assets][project]")
 
     INFO("GraphicsSettings is at version 2, so no step runs from 2");
     REQUIRE_FALSE(project.RegisterUpgrader<GraphicsSettings>(2, RenameShadowSize));
+    INFO("one error, logged");
     REQUIRE(test.errors->size() == 1);
 }
 
@@ -301,5 +309,57 @@ TEST_CASE("A project moves, keeping what it read", "[assets][project]")
 
     Fenrir::Project moved = std::move(loaded);
 
+    INFO("the moved-to project reads the file the first one loaded");
     REQUIRE(moved.Get<Fenrir::ProjectConfig>().name == "Fixture Game");
+}
+
+TEST_CASE("A path a project file sets resolves as UTF-8, beyond the system code page", "[assets][project]")
+{
+    ProjectTest test;
+    // "ciel/été/空.hdr", spelt in escapes so the source's encoding cannot change it.
+    const std::string sky = "ciel/\xC3\xA9t\xC3\xA9/\xE7\xA9\xBA.hdr";
+    test.root.Write("game.project.json5", std::string(R"({
+  format: 1,
+  type: "Fenrir::Project",
+  version: 1,
+  data: {"AssetsTest::GraphicsSettings": {version: 2, skybox: ")") +
+                                              sky + R"("}},
+})");
+    Fenrir::Project project = test.Load("game.project.json5");
+
+    const GraphicsSettings graphics = project.Get<GraphicsSettings>();
+
+    INFO("the path is the project directory joined with the file's text, character for character");
+    const std::u8string expected =
+        (test.root.Path() /
+         std::filesystem::path(std::u8string(reinterpret_cast<const char8_t*>(sky.data()), sky.size())))
+            .lexically_normal()
+            .generic_u8string();
+    REQUIRE(graphics.skybox.generic_u8string() == expected);
+    REQUIRE(project.Diagnostics().empty());
+}
+
+TEST_CASE("A broken part of a project file is reported, and the rest still reads", "[assets][project]")
+{
+    ProjectTest test;
+    test.root.Write("game.project.json5", R"({
+  format: 1,
+  type: "Fenrir::Project",
+  version: 1,
+  sub: {},
+  data: {
+    "Fenrir::AssetsConfig": 3,
+    "Fenrir::ProjectConfig": {name: "Partial"},
+  },
+})");
+    Fenrir::Project project = test.Load("game.project.json5");
+
+    INFO("the types beside the broken entry read");
+    REQUIRE(project.Get<Fenrir::ProjectConfig>().name == "Partial");
+    INFO("an entry that is no object is one error, and is skipped");
+    REQUIRE(CountContaining(*test.errors, "Fenrir::AssetsConfig") == 1);
+    REQUIRE(project.Entry("Fenrir::AssetsConfig") == nullptr);
+    INFO("a `sub` is one warning");
+    REQUIRE(CountContaining(*test.warnings, "`sub`") == 1);
+    REQUIRE(project.Diagnostics().size() == 2);
 }

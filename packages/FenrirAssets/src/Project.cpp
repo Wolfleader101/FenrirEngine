@@ -11,6 +11,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -18,6 +19,7 @@
 #include <utility>
 #include <vector>
 
+#include "AssetStoreState.hpp"
 #include "Envelope.hpp"
 #include "FenrirLogger/ILogger.hpp"
 #include "FenrirSerialisation/Bridge.hpp"
@@ -36,35 +38,6 @@ namespace Fenrir
     namespace
     {
         namespace Ser = Serialisation;
-
-        // A logger that drops everything: a later `Get<T>` reads the entry the first one already reported on.
-        class SilentLogger final : public ILogger
-        {
-          public:
-            void AddLogger(std::shared_ptr<ILogger>) override
-            {
-            }
-            void RemoveLogger(std::shared_ptr<ILogger>) override
-            {
-            }
-
-          protected:
-            void LogImpl(std::string_view) override
-            {
-            }
-            void InfoImpl(std::string_view) override
-            {
-            }
-            void WarnImpl(std::string_view) override
-            {
-            }
-            void ErrorImpl(std::string_view) override
-            {
-            }
-            void FatalImpl(std::string_view) override
-            {
-            }
-        };
 
         // The member of `object` a field named `field` reads from: its own name first, then each former name in the
         // order the field lists them, as `FromTree` claims them. Null when none is there.
@@ -123,10 +96,10 @@ namespace Fenrir
                 {
                     return;
                 }
-                const std::filesystem::path path(value.Text());
+                const std::filesystem::path path = Detail::Utf8Path(value.Text());
                 if (!path.empty() && path.is_relative())
                 {
-                    value.SetText((directory / path).lexically_normal().generic_string());
+                    value.SetText(Detail::Utf8Text((directory / path).lexically_normal()));
                 }
                 return;
             }
@@ -143,7 +116,9 @@ namespace Fenrir
             }
             case Kind::Array:
             case Kind::List: {
-                if (node.Kind() != Ser::ValueKind::Array)
+                // FromTree refuses a fixed array of the wrong length whole, so it still holds the caller's defaults.
+                if (node.Kind() != Ser::ValueKind::Array ||
+                    (value.GetKind() == Kind::Array && node.AsArray().elements.size() != value.Size()))
                 {
                     return;
                 }
@@ -197,6 +172,8 @@ namespace Fenrir
         Ser::Object data;
         TypeRegistry registry;
         std::map<std::string, Settled, std::less<>> settled;
+        // The types the registry refused, each reported once.
+        std::set<std::string, std::less<>> refused;
         std::vector<Ser::Diagnostic> diagnostics;
 
         // Logs a diagnostic of the project's own once and keeps it.
@@ -207,10 +184,23 @@ namespace Fenrir
         }
 
         // The type registered as `type`, registering it first when it is new to the project; false when the registry
-        // refused it, which it reported.
+        // refused it, which it reported the first time only.
         bool Register(const TypeDescription& type)
         {
-            return registry.Find(type.name) != nullptr || registry.Register(type);
+            if (registry.Find(type.name) != nullptr)
+            {
+                return true;
+            }
+            if (refused.contains(type.name))
+            {
+                return false;
+            }
+            if (registry.Register(type))
+            {
+                return true;
+            }
+            refused.emplace(type.name);
+            return false;
         }
 
         // The entry of `type` in the file, under its canonical name or a former one; null when there is none.
@@ -280,7 +270,7 @@ namespace Fenrir
         {
             file = path;
         }
-        const std::string name = file.generic_string();
+        const std::string name = Detail::Utf8Text(file);
 
         std::ifstream stream(file, std::ios::binary);
         if (!stream || std::filesystem::is_directory(file, error))
@@ -351,7 +341,7 @@ namespace Fenrir
             return;
         }
         const Ser::Value& tree = *settled->second.tree;
-        SilentLogger silent;
+        Detail::NullLogger silent;
         Ser::BridgeResult read =
             Ser::FromTree(tree, type, state.registry, {}, value, state.path, first ? *state.logger : silent);
         if (first)
