@@ -24,8 +24,17 @@
 
 **Touches:** `packages/FenrirAssets/` (a new `include/FenrirAssets/Project.hpp`, a new `src/Project.cpp`, `src/Envelope.*`, its `.api.toml` and generated outputs, `Tests/` (a new `Project.cpp`, `fixtures/project/`, a `@version 2` test settings type in `Tests/Package/`))
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] A fixture project file fills `AssetsConfig` and `ProjectConfig` over code defaults, and a relative root resolves against the file's directory.
-- [ ] An unknown field warns once. An unknown type is kept with no diagnostic. A missing file gives one error.
-- [ ] An upgrader registered on the `Project` raises the `@version 2` test type, and an older tree with no upgrader keeps the defaults with `MissingStep`.
+- [x] A fixture project file fills `AssetsConfig` and `ProjectConfig` over code defaults, and a relative root resolves against the file's directory.
+- [x] An unknown field warns once. An unknown type is kept with no diagnostic. A missing file gives one error.
+- [x] An upgrader registered on the `Project` raises the `@version 2` test type, and an older tree with no upgrader keeps the defaults with `MissingStep`.
+
+## Comments
+
+- **The envelope check is shared.** `CheckProjectEnvelope` and `CheckSceneEnvelope` share one check of `format`, `type` and layout `version`, so the scene envelope's problem type is now `EnvelopeProblem`. `TakeVersion` moved from the scene reader to `Envelope.*`, since a project entry spells its `version` as a scene entry does.
+- **A partial envelope may leave out `data`.** A project file with no `data` sets nothing, with no diagnostic. A `sub` is warned about and ignored. A `data` entry that is not an object is one error, and is skipped.
+- **Only the paths a file sets resolve.** `Get<T>` walks the entry's tree beside the value, so a path the caller passed in `defaults` stays as the caller gave it. Paths in lists, optionals and nested structs resolve too.
+- **Each diagnostic is logged once.** The first `Get<T>` upgrades the entry and logs what it finds. A later `Get<T>` reads the same upgraded tree through a silent logger, so an unknown field warns once, however often its type is asked for.
+- **`Entry(typeName)`** gives the file's entry for any type, read or not, so a test sees an unknown type kept. `File()` gives the project file read, absolute.
+- **An upgrader registered after the first `Get<T>` of its type is too late:** the entry was already upgraded. Callers register before, as the spec says.

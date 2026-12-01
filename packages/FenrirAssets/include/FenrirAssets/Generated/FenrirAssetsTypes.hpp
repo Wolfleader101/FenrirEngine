@@ -9,6 +9,7 @@
 #include "FenrirAssets/MaterialData.hpp"
 #include "FenrirAssets/MeshData.hpp"
 #include "FenrirAssets/AssetStore.hpp"
+#include "FenrirAssets/Project.hpp"
 
 #include "FenrirTypes/Describe.hpp"
 #include "FenrirTypes/TypeDescription.hpp"
@@ -47,6 +48,7 @@ namespace Fenrir::Generated::FenrirAssetsTypes
     extern const Fenrir::TypeDescription Fenrir_SamplerWrap;
     extern const Fenrir::TypeDescription Fenrir_SamplerDescription;
     extern const Fenrir::TypeDescription Fenrir_MaterialTexture;
+    extern const Fenrir::TypeDescription Fenrir_ProjectConfig;
 } // namespace Fenrir::Generated::FenrirAssetsTypes
 
 /** @brief The description of Fenrir::AssetHandle<Fenrir::BoneMask> that RegisterFenrirAssetsTypes adds. */
@@ -166,6 +168,14 @@ template <>
 struct Fenrir::Describe<Fenrir::MaterialTexture>
 {
     static constexpr Fenrir::Role role = Fenrir::Role::SharedStruct;
+    static const Fenrir::TypeDescription& Description() noexcept;
+};
+
+/** @brief The description of Fenrir::ProjectConfig that RegisterFenrirAssetsTypes adds. */
+template <>
+struct Fenrir::Describe<Fenrir::ProjectConfig>
+{
+    static constexpr Fenrir::Role role = Fenrir::Role::Settings;
     static const Fenrir::TypeDescription& Description() noexcept;
 };
 

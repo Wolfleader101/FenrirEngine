@@ -147,7 +147,9 @@ namespace Fenrir
     {
         /**
          * @brief The asset root: the directory relative asset paths resolve against. Empty means `assets/` beside the
-         * executable. A relative root is taken relative to the working directory when the store is made.
+         * executable, or beside the project file when `Project::Get` fills the config from one. A relative root is
+         * taken relative to the working directory when the store is made; one a project file sets is relative to that
+         * file.
          */
         std::filesystem::path root;
 

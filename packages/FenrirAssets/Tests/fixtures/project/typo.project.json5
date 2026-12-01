@@ -1,0 +1,12 @@
+// A project file with a field no settings type has: `hotReload` misspelt.
+{
+  format: 1,
+  type: "Fenrir::Project",
+  version: 1,
+  data: {
+    "Fenrir::AssetsConfig": {
+      hotReloda: false,
+      reloadDebounce: 50,
+    },
+  },
+}

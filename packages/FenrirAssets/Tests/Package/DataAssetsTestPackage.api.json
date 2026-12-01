@@ -107,6 +107,24 @@
       ]
     },
     {
+      "name": "AssetsTest::ColourGrading",
+      "category": "struct",
+      "role": "nested",
+      "doc": "A nested struct of a settings type, holding a path of its own.",
+      "fields": [
+        {
+          "name": "lut",
+          "kind": "path",
+          "default": ""
+        },
+        {
+          "name": "strength",
+          "kind": "f32",
+          "default": 1
+        }
+      ]
+    },
+    {
       "name": "AssetsTest::Decal",
       "category": "struct",
       "role": "component",
@@ -168,6 +186,48 @@
           "offset": 0,
           "kind": "u32",
           "default": 0
+        }
+      ]
+    },
+    {
+      "name": "AssetsTest::GraphicsSettings",
+      "category": "struct",
+      "role": "settings",
+      "doc": "A game's settings type at a version above 1, which a project file's entry spells before its fields: at version 1, `shadowResolution` was `shadowSize`. Its paths, alone, in a list, in an optional and in a nested struct, resolve against the project file.",
+      "version": 2,
+      "fields": [
+        {
+          "name": "shadowResolution",
+          "kind": "i32",
+          "default": 1024
+        },
+        {
+          "name": "bloom",
+          "kind": "bool",
+          "default": true
+        },
+        {
+          "name": "skybox",
+          "kind": "path",
+          "default": ""
+        },
+        {
+          "name": "shaderDirectories",
+          "kind": "list",
+          "elementKind": "path",
+          "default": []
+        },
+        {
+          "name": "capture",
+          "kind": "optional",
+          "elementKind": "path",
+          "default": null
+        },
+        {
+          "name": "grading",
+          "kind": "struct",
+          "type": "AssetsTest::ColourGrading",
+          "default": {}
         }
       ]
     },

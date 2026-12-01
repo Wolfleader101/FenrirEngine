@@ -1,13 +1,14 @@
 #pragma once
 
-// FenrirAssets' data asset test package: game-defined data asset types, components and a scene resource, as a game
-// writes them, run through both real tools (fenrir-describe-api writes DataAssetsTestPackage.api.json beside it, and
-// fenrir-generate-type-registry writes Generated/DataAssetsTestPackageTypes.* from that), whose committed registration
-// FenrirAssets' tests compile and register into the app's type registry.
+// FenrirAssets' data asset test package: game-defined data asset types, components, a scene resource and a settings
+// type, as a game writes them, run through both real tools (fenrir-describe-api writes DataAssetsTestPackage.api.json
+// beside it, and fenrir-generate-type-registry writes Generated/DataAssetsTestPackageTypes.* from that), whose
+// committed registration FenrirAssets' tests compile and register into the app's type registry.
 
 #include <cassert>
 #include <cstdint>
 #include <filesystem>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -171,6 +172,30 @@ namespace AssetsTest
     struct Decal
     {
         Look look;
+    };
+
+    /** @brief A nested struct of a settings type, holding a path of its own. */
+    struct ColourGrading
+    {
+        std::filesystem::path lut;
+        float strength = 1.0f;
+    };
+
+    /**
+     * @brief A game's settings type at a version above 1, which a project file's entry spells before its fields: at
+     * version 1, `shadowResolution` was `shadowSize`. Its paths, alone, in a list, in an optional and in a nested
+     * struct, resolve against the project file.
+     *
+     * @version 2
+     */
+    struct GraphicsSettings
+    {
+        std::int32_t shadowResolution = 1024;
+        bool bloom = true;
+        std::filesystem::path skybox;
+        std::vector<std::filesystem::path> shaderDirectories;
+        std::optional<std::filesystem::path> capture;
+        ColourGrading grading;
     };
 
     /** @brief A data asset of its own, extending nothing: not a weapon. */
