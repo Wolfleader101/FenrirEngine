@@ -2,6 +2,8 @@
 # FenrirPainter into each root's 2D target (ADR-0063, ADR-0064, ADR-0066). Yoga is linked PRIVATE and included by
 # src/LayoutBridge.cpp only, so no Yoga type reaches a public header. A root on a window reads its size from FenrirWindow
 # and submits to FenrirRenderer's overlay, both linked PRIVATE too. Built with FENRIR_ENABLE_UI, which needs the renderer.
+# It registers its described types with FenrirTypes' type registry (ADR-0074), through the generated registration
+# it compiles, so it links FenrirTypes PUBLIC: the generated header, public, gives a game Describe<T>.
 add_subdirectory(libs)
 
 # The default stylesheet, embedded as one raw string literal, which MSVC holds to 16380 bytes. Configure reads it again
@@ -77,6 +79,7 @@ fenrir_describe_api(FenrirUI api/FenrirUI.api.toml)
 # fenrir-generate-type-registry` regenerates include/FenrirUI/Generated/ and src/Generated/.
 fenrir_generate_type_registry(FenrirUI api/FenrirUI.api.toml)
 target_sources(FenrirUI PRIVATE include/FenrirUI/Generated/FenrirUITypes.hpp src/Generated/FenrirUITypes.cpp)
+target_link_libraries(FenrirUI PUBLIC FenrirTypes)
 
 # Tests that use Catch2: only with -DFENRIR_BUILD_TESTS=ON (see the root CMakeLists.txt). The test support library,
 # FenrirUITestSupport, is built with them, for the UI scripting tests and UIDemo's tests too.

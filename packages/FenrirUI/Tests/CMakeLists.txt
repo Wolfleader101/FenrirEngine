@@ -25,6 +25,8 @@ add_test(NAME FenrirUI COMMAND FenrirUITests)
 # description, holds the defaults api/FenrirUI.api.json records (tools/generate-type-registry writes the test).
 target_sources(FenrirUITests PRIVATE Generated/FenrirUITypesDefaultsTests.cpp)
 target_link_libraries(FenrirUITests PRIVATE FenrirTypesTesting)
+# Settings.cpp reads a UISettings from a tree through FenrirSerialisation's bridge.
+target_link_libraries(FenrirUITests PRIVATE FenrirSerialisation)
 
 # Image roots on the renderer's null backend (seam 4), read back through the renderer tests' RendererProbe and
 # RendererTestApp, as FenrirPainterTests reads its pipelines.

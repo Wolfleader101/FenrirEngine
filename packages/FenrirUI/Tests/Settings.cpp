@@ -1,8 +1,6 @@
 // UISettings as a described settings type (ADR-0084, ADR-0074): its description, reached through Describe<T> with no
 // App, reads a project file's tree into every field, and UI::Install registers it with the app's type registry.
 
-#include <string>
-
 #include <catch2/catch_test_macros.hpp>
 
 #include "FenrirSerialisation/Bridge.hpp"
@@ -43,8 +41,9 @@ TEST_CASE("A tree setting each of UISettings's fields fills them through FromTre
     const Serialisation::BridgeResult result = Serialisation::FromTree(
         *read.tree, Describe<UISettings>::Description(), registry, {}, &settings, "ui.project.json5", logger);
 
-    INFO("the read should succeed with no diagnostics, not " << result.diagnostics.size());
+    INFO("the read should succeed, not " << static_cast<int>(result.status));
     REQUIRE(result.status == Serialisation::BridgeStatus::Succeeded);
+    INFO("the read should give no diagnostics, not " << result.diagnostics.size());
     REQUIRE(result.diagnostics.empty());
     INFO("offscreenGroups should be read as false");
     REQUIRE_FALSE(settings.offscreenGroups);
