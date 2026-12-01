@@ -17,11 +17,14 @@ fenrir_scripting_tests(Assets
         SceneComponents.cpp
         DataAssets.cpp
         CSharpDataAssets.cpp
+        CSharpDataAssetReload.cpp
         DataAssetTrees.hpp
         Generated/DataAssetsTestDefaultsTests.cpp
         Generated/DataAssetsTestMappings.hpp
 )
-fenrir_script_fixture(Assets)
+# With version 2 of the fixture: its EnchantedWeapon in a changed shape at a moved version, for the reload tests
+# (CSharpDataAssetReload.cpp).
+fenrir_script_fixture(Assets V2)
 # The data asset test package's generated classes (Fixture/DataAssets, from DataAssetsTest.binding.toml) are in the fixture
 # too, in a folder of their own since the binding owns every .cs in it.
 file(GLOB data_asset_classes CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/Fixture/DataAssets/*.cs")

@@ -10,10 +10,10 @@
 
 **Blocked by:** 07.
 
-**Touches:** `packages/FenrirAssets/Scripting/Tests/` (the V2 fixture, its CMake and the reload tests), `packages/FenrirScripting/src/` if `Forget` needs a fix that this ticket finds
+**Touches:** `packages/FenrirAssets/Scripting/Tests/` (the V2 fixture, its CMake and the reload tests), `packages/FenrirScripting/src/` if `Forget` needs a fix that this ticket finds. It did: a kept type blocked its own reload, so admission now takes its place, through a new `ScriptingExtension::typesReplaced` and a public `AssetStore::RebindType` (the user, 2026-11-30; the spec's "Reload of a held type").
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] After a reload into V2, `TryGet` gives the asset with the new shape, its kept values and the added field's default, and warns once for the dropped field.
-- [ ] A version-1 file is upgraded through the C# upgrader when it is read again.
-- [ ] No generation-cache entry or codec from V1 survives the reload.
+- [x] After a reload into V2, `TryGet` gives the asset with the new shape, its kept values and the added field's default, and warns once for the dropped field.
+- [x] A version-1 file is upgraded through the C# upgrader when it is read again.
+- [x] No generation-cache entry or codec from V1 survives the reload.

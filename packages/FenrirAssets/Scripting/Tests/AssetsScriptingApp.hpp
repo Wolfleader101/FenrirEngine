@@ -17,9 +17,12 @@
 #include "DataAssetsTestPackage.hpp"
 #include "Generated/DataAssetsTestPackageTypes.hpp"
 
+#include "FenrirAssets/AssetStore.hpp"
 #include "FenrirAssets/Assets.hpp"
 #include "FenrirAssets/ShaderContainer.hpp"
 #include "FenrirAssetsScripting/AssetsScripting.hpp"
+#include "FenrirSerialisation/Encoding.hpp"
+#include "FenrirSerialisation/Value.hpp"
 #include "FenrirTypes/TypeRegistry.hpp"
 
 namespace Fenrir::Testing
@@ -52,6 +55,33 @@ namespace Fenrir::Testing
     AssetHandle<T> HandleFrom(std::uint64_t bits)
     {
         return {static_cast<std::uint32_t>(bits), static_cast<std::uint32_t>(bits >> 32u)};
+    }
+
+    // The data asset a handle's bits (TestHandle) name, and a data asset handle's bits, as BitsOf packs a typed one.
+    inline DataAssetHandle DataHandle(std::uint64_t bits)
+    {
+        return {static_cast<std::uint32_t>(bits), static_cast<std::uint32_t>(bits >> 32u)};
+    }
+
+    inline std::uint64_t BitsOf(DataAssetHandle handle)
+    {
+        return (std::uint64_t{handle.generation} << 32u) | handle.index;
+    }
+
+    // The value tree the store holds of the data asset `handle` names, decoded from the tree encoding.
+    inline Serialisation::Value DecodedTreeOf(AssetStore& store, DataAssetHandle handle)
+    {
+        const std::optional<DataTree> tree = store.DataAssetTree(handle);
+        {
+            INFO("The store has no tree of the data asset");
+            REQUIRE(tree.has_value());
+        }
+        RecordingLogger logger;
+        Serialisation::ReadTreeResult decoded = Serialisation::DecodeTree(tree->bytes, "the store's tree", logger);
+        INFO("The store's tree is not one object in the tree encoding");
+        REQUIRE(decoded.tree.has_value());
+        REQUIRE(decoded.tree->Kind() == Serialisation::ValueKind::Object);
+        return std::move(*decoded.tree);
     }
 
     // Calls a fixture method that returns text; "<null>" if it returned null.
@@ -117,8 +147,16 @@ namespace Fenrir::Testing
 
         // With its asset root `root`: a test's own, which a save may write into.
         explicit AssetsScriptingApp(std::filesystem::path root)
-            : ExtensionTestApp(FixtureFromEnvironment("FENRIR_TEST_ASSETS_FIXTURE"), {Assets::ScriptingExtension()},
-                               std::move(root))
+            : AssetsScriptingApp(
+                  FixtureConfig(FixtureFromEnvironment("FENRIR_TEST_ASSETS_FIXTURE"), {Assets::ScriptingExtension()}),
+                  std::move(root))
+        {
+        }
+
+        // With scripting from `config`, which must list assets' extension (a test's own copy of the fixture to
+        // reload, say), and the asset root `root`.
+        AssetsScriptingApp(const ScriptingConfig& config, std::filesystem::path root)
+            : ExtensionTestApp(config, std::move(root))
         {
             {
                 INFO("The data asset test package's types did not register");

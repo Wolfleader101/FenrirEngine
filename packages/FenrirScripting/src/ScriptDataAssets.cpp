@@ -187,6 +187,18 @@ namespace Fenrir::Detail
         return std::nullopt;
     }
 
+    void DataAssetStore::Replaced(App& app, std::span<const std::string> names) const
+    {
+        if (names.empty())
+        {
+            return;
+        }
+        for (const auto& replaced : typesReplaced)
+        {
+            replaced(app, names);
+        }
+    }
+
     struct ScriptDataAssets::Entry
     {
         enum class What
@@ -451,12 +463,14 @@ namespace Fenrir::Detail
             return Succeeded();
         }
 
-        // Why `name` cannot be a new script type's: a registered type has it. Nothing when it is free.
+        // Why `name` cannot be a new script type's, a `role` one: a registered type has it, and is not one an earlier
+        // generation kept that this one takes the place of (`replaceable`, of the same role). Nothing when it is free.
         std::optional<std::string> TakenInRegistry(const TypeRegistry& types, const std::string& name,
-                                                   const std::string& what)
+                                                   const std::string& what, Role role,
+                                                   const ScriptDataAssets::Replaceable& replaceable)
         {
             const TypeDescription* held = types.Find(name);
-            if (held == nullptr)
+            if (held == nullptr || (held->role == role && replaceable && replaceable(*held)))
             {
                 return std::nullopt;
             }
@@ -475,7 +489,8 @@ namespace Fenrir::Detail
 
     ScriptDataAssets::~ScriptDataAssets() = default;
 
-    Result ScriptDataAssets::Build(const ScriptReport& report, const TypeRegistry& types, const DataAssetStore& store)
+    Result ScriptDataAssets::Build(const ScriptReport& report, const TypeRegistry& types, const DataAssetStore& store,
+                                   const Replaceable& replaceable)
     {
         m_entries.clear();
         if (report.dataAssets.empty())
@@ -534,7 +549,7 @@ namespace Fenrir::Detail
                 return Failed("The script reported the data asset type '" + *name +
                               "', but also a component, struct or event of that name.");
             }
-            if (auto taken = TakenInRegistry(types, *name, "a data asset type"))
+            if (auto taken = TakenInRegistry(types, *name, "a data asset type", Role::DataAsset, replaceable))
             {
                 return Failed(*taken);
             }
@@ -553,7 +568,8 @@ namespace Fenrir::Detail
                      return list;
                  }())
             {
-                if (auto taken = TakenInRegistry(types, former, "a data asset type formerly named"))
+                if (auto taken = TakenInRegistry(types, former, "a data asset type formerly named", Role::DataAsset,
+                                                 replaceable))
                 {
                     return Failed(*taken + " ('" + *name + "')");
                 }
@@ -620,7 +636,7 @@ namespace Fenrir::Detail
             {
                 return Failed("The script describes the enum '" + name + "', but also another type of that name.");
             }
-            if (auto taken = TakenInRegistry(types, name, "an enum"))
+            if (auto taken = TakenInRegistry(types, name, "an enum", Role::Enum, replaceable))
             {
                 return Failed(*taken);
             }
@@ -676,7 +692,7 @@ namespace Fenrir::Detail
             {
                 return Failed("The script describes the struct '" + name + "', but also another type of that name.");
             }
-            if (auto taken = TakenInRegistry(types, name, "a struct"))
+            if (auto taken = TakenInRegistry(types, name, "a struct", Role::Nested, replaceable))
             {
                 return Failed(*taken);
             }
@@ -918,6 +934,54 @@ namespace Fenrir::Detail
             }
         }
         return Succeeded();
+    }
+
+    std::vector<std::string_view> ScriptDataAssets::Names() const
+    {
+        std::vector<std::string_view> names;
+        names.reserve(m_entries.size());
+        for (const auto& entry : m_entries)
+        {
+            names.push_back(entry->name);
+        }
+        return names;
+    }
+
+    ScriptDataAssets::Entry* ScriptDataAssets::EntryNamed(std::string_view name) const
+    {
+        const auto found = std::find_if(m_entries.begin(), m_entries.end(),
+                                        [&](const std::unique_ptr<Entry>& entry) { return entry->name == name; });
+        return found != m_entries.end() ? found->get() : nullptr;
+    }
+
+    const TypeDescription* ScriptDataAssets::Find(std::string_view name) const
+    {
+        const Entry* entry = EntryNamed(name);
+        return entry != nullptr && entry->registered ? &entry->description : nullptr;
+    }
+
+    bool ScriptDataAssets::Release(TypeRegistry& types, std::string_view name)
+    {
+        Entry* entry = EntryNamed(name);
+        if (entry == nullptr || !entry->registered)
+        {
+            return false;
+        }
+        if (entry->upgradersRegistered)
+        {
+            (void)Serialisation::UnregisterUpgraders(types, entry->name);
+            entry->upgradersRegistered = false;
+        }
+        entry->registered = !types.Unregister(entry->name);
+        return !entry->registered;
+    }
+
+    void ScriptDataAssets::Restore(TypeRegistry& types, std::string_view name)
+    {
+        if (Entry* entry = EntryNamed(name); entry != nullptr && !entry->registered)
+        {
+            entry->registered = types.Register(entry->description);
+        }
     }
 
     bool ScriptDataAssets::Unregister(TypeRegistry& types, App& app, const Held& held)

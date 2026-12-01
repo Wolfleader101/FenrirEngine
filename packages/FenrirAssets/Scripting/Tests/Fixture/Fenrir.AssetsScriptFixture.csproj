@@ -6,6 +6,10 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <DefaultItemExcludes>$(DefaultItemExcludes);obj/**;bin/**</DefaultItemExcludes>
   </PropertyGroup>
+  <!-- The reload tests build this project twice: -p:FixtureVariant=2 is the "new build" that replaces the first. -->
+  <PropertyGroup Condition="'$(FixtureVariant)' == '2'">
+    <DefineConstants>$(DefineConstants);VARIANT2</DefineConstants>
+  </PropertyGroup>
   <!-- A script assembly that uses the asset store from C#. The build passes -p:FenrirScriptingSdk=<the SDK folder>/ and
        -p:FenrirAssetsContractDir=<the folder holding Fenrir.Assets.dll>/. The contract is compile-time only: the host shares
        its own copy. -->

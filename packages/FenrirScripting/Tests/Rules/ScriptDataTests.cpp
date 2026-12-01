@@ -1035,6 +1035,10 @@ namespace
         // What the store says holds a type: a reason by name.
         std::shared_ptr<std::map<std::string, std::string>> held =
             std::make_shared<std::map<std::string, std::string>>();
+        // The types the store was told have new descriptions, in the order it was told, each with the version the
+        // registry described it at as it was told.
+        std::shared_ptr<std::vector<std::pair<std::string, std::uint32_t>>> replaced =
+            std::make_shared<std::vector<std::pair<std::string, std::uint32_t>>>();
 
         AssetWorld()
         {
@@ -1043,6 +1047,13 @@ namespace
             store.typeHeld = {[held = held](App&, std::string_view name) -> std::optional<std::string> {
                 const auto found = held->find(std::string(name));
                 return found == held->end() ? std::nullopt : std::optional<std::string>(found->second);
+            }};
+            store.typesReplaced = {[replaced = replaced](App& app, std::span<const std::string> names) {
+                for (const std::string& name : names)
+                {
+                    const TypeDescription* type = app.GetResource<TypeRegistry>().Find(name);
+                    replaced->emplace_back(name, type != nullptr ? type->version : 0);
+                }
             }};
             world.data.SetDataAssetStore(std::move(store));
             assembly.upgrade = [this](std::string_view type, std::uint32_t from,
@@ -1313,18 +1324,86 @@ TEST_CASE("forget keeps a data asset type live records hold, with a warning, unt
                                                   "the C# data asset type 'Test.Weapon' stays registered, since a live "
                                                   "record of it is loaded"));
 
-    INFO("A next generation of the same name should be refused while the type is kept");
-    const auto refused = test.world.Admit(test.assembly);
-    REQUIRE(!refused.Succeeded());
-    REQUIRE(refused.diagnostic.find("kept while live data holds it") != std::string::npos);
-
     INFO("Once nothing holds it, the next forget should take it all away");
     test.held->clear();
     test.world.ReleaseGeneration();
     REQUIRE(test.NoneRegistered());
+    REQUIRE(test.replaced->empty());
     {
         const auto admitted = test.world.Admit(test.assembly);
         INFO("The sound report should be admitted: " << admitted.diagnostic);
         REQUIRE(admitted.Succeeded());
     }
+}
+
+TEST_CASE("a next generation takes a kept data asset type's place, and the store is told to move its records",
+          "[script-data][data-assets]")
+{
+    AssetWorld test;
+    test.Report({Item(), Weapon()});
+    {
+        const auto admitted = test.world.Admit(test.assembly);
+        INFO("The sound report should be admitted: " << admitted.diagnostic);
+        REQUIRE(admitted.Succeeded());
+    }
+    (*test.held)["Test.Weapon"] = "a live record of it is loaded";
+    test.world.ReleaseGeneration();
+    const TypeDescription* kept = test.Types().Find("Test.Weapon");
+    REQUIRE(kept != nullptr);
+
+    AssetEntry changed = Weapon();
+    changed.version = 4;
+    changed.upgraders = "[1, 2, 3]";
+    changed.fields = R"([{name: "Power", type: {kind: "f32"}}])";
+    test.Report({Item(), changed});
+    const auto again = test.world.Admit(test.assembly);
+    INFO("The changed shape should be admitted in the kept type's place: " << again.diagnostic);
+    REQUIRE(again.Succeeded());
+
+    auto& types = test.Types();
+    const TypeDescription* weapon = types.Find("Test.Weapon");
+    INFO("The new shape should be registered, with its own upgraders");
+    REQUIRE((weapon != nullptr && weapon != kept && weapon->version == 4 && weapon->fields.size() == 1 &&
+             weapon->fields[0].name == "Power"));
+    const auto* upgraders = types.Attachment<Serialisation::UpgradersTag>("Test.Weapon");
+    REQUIRE((upgraders != nullptr && upgraders->size() == 3));
+
+    INFO("The store should be told of each data asset type replaced, holders first, once the new ones are registered");
+    REQUIRE(*test.replaced ==
+            std::vector<std::pair<std::string, std::uint32_t>>{{"Test.Weapon", 4u}, {"Test.Item", 1u}});
+    REQUIRE(test.world.headless.Logger().Contains(Testing::LogLevel::Info,
+                                                  "the C# data asset type(s) 'Test.Weapon', 'Test.Item' changed"));
+
+    INFO("A forget with nothing held should then take the new generation's types away, with none of the old left");
+    test.held->clear();
+    test.world.ReleaseGeneration();
+    REQUIRE(test.NoneRegistered());
+}
+
+TEST_CASE("a next generation that cannot take a kept type's place is refused, leaving the kept types registered",
+          "[script-data][data-assets]")
+{
+    AssetWorld test;
+    test.Report({Item(), Weapon()});
+    {
+        const auto admitted = test.world.Admit(test.assembly);
+        INFO("The sound report should be admitted: " << admitted.diagnostic);
+        REQUIRE(admitted.Succeeded());
+    }
+    (*test.held)["Test.Weapon"] = "a live record of it is loaded";
+    test.world.ReleaseGeneration();
+    const TypeDescription* keptItem = test.Types().Find("Test.Item");
+
+    // Only the base comes back: the kept subtype still extends the kept base, so the base cannot be let go.
+    test.Report({Item()});
+    const auto refused = test.world.Admit(test.assembly);
+    INFO("The report should be refused, naming the kept type it could not take the place of");
+    REQUIRE(!refused.Succeeded());
+    REQUIRE(refused.diagnostic.find("which another kept type still extends or holds") != std::string::npos);
+
+    INFO("The kept types should be registered as they were, and the store told of nothing");
+    auto& types = test.Types();
+    REQUIRE((types.Find("Test.Item") == keptItem && types.Find("Test.Weapon") != nullptr &&
+             types.Find("Test.Stats") != nullptr));
+    REQUIRE(test.replaced->empty());
 }

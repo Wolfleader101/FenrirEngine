@@ -6,7 +6,8 @@ namespace AssetsScriptFixture;
 
 /// <summary>
 /// The C# half of CSharpDataAssets.cpp: an <see cref="EnchantedWeapon"/> loaded, read, replaced, added and saved through
-/// the <c>Assets</c> facade's data asset doors, its handle carried as <see cref="TestHandle"/> bits.
+/// the <c>Assets</c> facade's data asset doors, its handle carried as <see cref="TestHandle"/> bits. In version 2 of the
+/// fixture, where the weapon has a potency in place of its power, each power below is that potency.
 /// </summary>
 public static class EnchantedWeaponCalls
 {
@@ -71,7 +72,11 @@ public static class EnchantedWeaponCalls
         if (Assets.TryGet(handle) is not { } read)
             return false;
         read.DisplayName = name;
+#if VARIANT2
+        read.Potency = (int)MathF.Round(power * 10);
+#else
         read.Power = power;
+#endif
         read.Charges.Add(9);
         return Assets.Replace(handle, read) && ReferenceEquals(Assets.TryGet(handle), read);
     }
@@ -103,7 +108,11 @@ public static class EnchantedWeaponCalls
             Tags = ["spear", "storm"],
             Enchantment = "lightning",
             Charges = [5, 4],
+#if VARIANT2
+            Potency = 33,
+#else
             Power = 3.25f,
+#endif
             Stats = new AssetsScriptFixture.DataAssets.WeaponStats { Damage = 18 },
         };
         return TestHandle.Of(Assets.Add(weapon, AssetOwner.App, name));
@@ -119,7 +128,33 @@ public static class EnchantedWeaponCalls
     /// <summary>How many instances the generation cache holds.</summary>
     public static int Cached() => DataAssetCache.Count;
 
+    /// <summary>
+    /// The version of <see cref="EnchantedWeapon"/> the codecs this generation finds by its canonical name were made for,
+    /// with the fixture variant whose class they read: "1:V1" or "2:V2" when they are this generation's own.
+    /// </summary>
+    public static string CodecVersion()
+    {
+        if (DataAssetCodecs.Find("AssetsScriptFixture.EnchantedWeapon") is not { } codec)
+            return "none";
+        string version = codec.Entry().Find("version") is { } node && node.TryGetInt64(out long number)
+            ? number.ToString(CultureInfo.InvariantCulture)
+            : "?";
+        string variant = codec.Type == typeof(EnchantedWeapon) ? Variant : "another generation's";
+        return version + ":" + variant;
+    }
+
+#if VARIANT2
+    private const string Variant = "V2";
+#else
+    private const string Variant = "V1";
+#endif
+
     private static string SummaryOf(EnchantedWeapon weapon) =>
         string.Join('|', weapon.DisplayName, string.Join(',', weapon.Tags), weapon.Stats.Damage.ToString(CultureInfo.InvariantCulture),
-            weapon.Enchantment, string.Join(',', weapon.Charges), weapon.Power.ToString(CultureInfo.InvariantCulture));
+            weapon.Enchantment, string.Join(',', weapon.Charges),
+#if VARIANT2
+            weapon.Potency.ToString(CultureInfo.InvariantCulture));
+#else
+            weapon.Power.ToString(CultureInfo.InvariantCulture));
+#endif
 }

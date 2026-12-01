@@ -967,6 +967,20 @@ namespace Fenrir
         bool UnregisterType(TypeRegistry& types, std::string_view typeName);
 
         /**
+         * @brief Moves every live data asset whose record is of a type named `typeName` that the store's registry now
+         * describes anew (a script reload changed a C# type's shape, ADR-0083) onto that description, while the old one
+         * is still alive: its whole tree, composed as the old type held it, is read again as the new type, as
+         * ReplaceDataAsset reads one. So a member the new type names no field for is warned about once and dropped, a
+         * field it adds keeps its default, and no upgrader runs, since the tree is at no file's version; its revision
+         * is bumped. A record already of the registry's description is left as it is.
+         *
+         * Refused with a logged error, moving nothing, when the registry has no data asset type of that name.
+         *
+         * @return How many data assets moved.
+         */
+        std::size_t RebindType(std::string_view typeName);
+
+        /**
          * @brief The canonical names a description names each asset kind's handle by (`AssetHandle<Image>`'s is
          * `Fenrir::Image`), in AssetKind's order: every `reference` target that is not a data asset type.
          */

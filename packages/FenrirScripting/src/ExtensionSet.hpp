@@ -73,6 +73,12 @@ namespace Fenrir::Detail
             return m_typeHolders;
         }
 
+        /** @brief The types-replaced calls the extensions give, in extension order; one that gives none is not here. */
+        [[nodiscard]] const std::vector<ScriptingExtension::TypesReplaced>& TypeReplacers() const noexcept
+        {
+            return m_typeReplacers;
+        }
+
       private:
         ExtensionSet() = default;
 
@@ -87,5 +93,6 @@ namespace Fenrir::Detail
         std::vector<DeclaredStages> m_stages;
         std::vector<std::string> m_assetKinds;
         std::vector<ScriptingExtension::TypeHeld> m_typeHolders;
+        std::vector<ScriptingExtension::TypesReplaced> m_typeReplacers;
     };
 } // namespace Fenrir::Detail

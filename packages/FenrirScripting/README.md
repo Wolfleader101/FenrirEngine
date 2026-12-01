@@ -631,9 +631,10 @@ which the app lists in `ScriptingConfig::extensions`. FenrirScripting never name
   EXTENSIONS Physics)`, say);
 - **extension stages**: named parts of its own C++ work that C# stage systems join (ADR-0039), with how it places and
   removes them (see "Hosting stages");
-- **asset kinds and a type-held check**: for the asset store's extension, the canonical names of its asset kinds
-  (`assetKinds`), which a C# data asset's reference may target, and `typeHeld`, which says why live records still hold a
-  type, so a stop keeps that C# data asset type registered.
+- **asset kinds, a type-held check and a rebind**: for the asset store's extension, the canonical names of its asset
+  kinds (`assetKinds`), which a C# data asset's reference may target; `typeHeld`, which says why live records still
+  hold a type, so a stop keeps that C# data asset type registered; and `typesReplaced`, which moves those records onto
+  the next generation's type of the same name when a reload changes its shape, so the kept one can go.
 
 Extensions are the only way to give scripting anything, so the app's own components, resources, events and contract go in
 an extension of its own, just as a package's do:

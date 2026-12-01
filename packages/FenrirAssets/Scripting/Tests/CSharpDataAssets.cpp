@@ -45,12 +45,6 @@ namespace
     // What C# reads of the fixture file, as EnchantedWeaponCalls.Summary joins it.
     constexpr std::string_view WeaponSummary = "Frostbrand|blade,cold|30|frost|3,2,1|1.5";
 
-    // The data asset a handle's bits (TestHandle) name.
-    DataAssetHandle DataHandle(std::uint64_t bits)
-    {
-        return {static_cast<std::uint32_t>(bits), static_cast<std::uint32_t>(bits >> 32u)};
-    }
-
     // The bytes of `file`.
     std::string ReadFile(const std::filesystem::path& file)
     {
@@ -100,27 +94,6 @@ namespace
         INFO("C#'s Assets.Load<EnchantedWeapon> did not load the fixture file");
         REQUIRE(bits != 0);
         return test.Hold(DataHandle(bits));
-    }
-
-    std::uint64_t BitsOf(DataAssetHandle handle)
-    {
-        return (std::uint64_t{handle.generation} << 32u) | handle.index;
-    }
-
-    // The value tree the store holds of `handle`.
-    Serialisation::Value DecodedTreeOf(AssetStore& store, DataAssetHandle handle)
-    {
-        const std::optional<DataTree> tree = store.DataAssetTree(handle);
-        {
-            INFO("The store has no tree of the data asset");
-            REQUIRE(tree.has_value());
-        }
-        RecordingLogger logger;
-        Serialisation::ReadTreeResult decoded = Serialisation::DecodeTree(tree->bytes, "the store's tree", logger);
-        INFO("The store's tree is not one object in the tree encoding");
-        REQUIRE(decoded.tree.has_value());
-        REQUIRE(decoded.tree->Kind() == Serialisation::ValueKind::Object);
-        return std::move(*decoded.tree);
     }
 
     // A number of the tree, whatever its width.

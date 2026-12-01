@@ -1923,6 +1923,62 @@ namespace Fenrir
         return types.Unregister(typeName);
     }
 
+    std::size_t AssetStore::RebindType(std::string_view typeName)
+    {
+        const TypeRegistry& registry = *m_state->types;
+        const TypeDescription* type = registry.Find(typeName);
+        if (std::optional<std::string> problem = NotADataAssetType(type, typeName))
+        {
+            m_state->logger->Error("Could not move the data assets of `{}` onto its new description: {}", typeName,
+                                   *problem);
+            return 0;
+        }
+        const TypeDescription* layout = Detail::LayoutOf(*type, registry);
+        std::size_t moved = 0;
+        // FillDataRecord may load what a reference names, growing the table, so each record is found by its index.
+        const auto& table = [this]() -> Detail::AssetTable& {
+            return m_state->tables[static_cast<std::size_t>(Detail::AssetKind::Data)];
+        };
+        for (std::uint32_t index = 0; index < table().records.size(); ++index)
+        {
+            Detail::AssetRecord& record = table().records[index];
+            // The record's type name points into its old description, which is still alive; a slot reserved for a
+            // file still loading has the name and no data yet, and takes the new name alone.
+            if (record.typeName != typeName)
+            {
+                continue;
+            }
+            if (record.data == nullptr)
+            {
+                record.typeName = type->name;
+                continue;
+            }
+            auto& held = *static_cast<Detail::DataValue*>(record.data.get());
+            if (held.type == type)
+            {
+                continue;
+            }
+            Serialisation::Value tree =
+                Detail::ComposeDataTree(held, registry, Detail::WritingResolvers(*m_state), nullptr);
+            // An unchanged C++ base keeps its instance, so a C++ holder's pointer to it stays good.
+            if (layout == held.layout)
+            {
+                held.type = type;
+            }
+            else
+            {
+                record.data = Detail::AssetBox(new Detail::DataValue(*type, layout),
+                                               &Detail::DestroyAssetData<Detail::DataValue>);
+            }
+            record.typeName = type->name;
+            const Detail::AssetSlot slot{index, record.generation};
+            FillDataRecord(slot, tree);
+            ++m_state->Find(Detail::AssetKind::Data, slot)->revision;
+            ++moved;
+        }
+        return moved;
+    }
+
     std::span<const std::string_view> AssetStore::AssetKindTargets() noexcept
     {
         // Every kind's target but the data asset's, which is its own type's.
