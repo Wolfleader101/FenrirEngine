@@ -1697,6 +1697,344 @@
           "kind": "i32"
         }
       ]
+    },
+    {
+      "name": "LoadDataAsset",
+      "namespace": "Fenrir::AssetsNatives",
+      "source": "../src/AssetsScripting.cpp",
+      "state": "Fenrir::AssetsScripting",
+      "doc": "Loads the data asset at `path` for `owner` as the type named `typeName` (AssetStore::LoadDataAsset): the file's type must be it or one extending it.",
+      "returns": {
+        "type": "bool",
+        "kind": "bool",
+        "doc": "Whether it loaded, wholly or in part."
+      },
+      "parameters": [
+        {
+          "name": "path",
+          "type": "std::string_view",
+          "kind": "string"
+        },
+        {
+          "name": "typeName",
+          "type": "std::string_view",
+          "kind": "string"
+        },
+        {
+          "name": "owner",
+          "type": "Fenrir::ScriptAssetOwner",
+          "kind": "enum"
+        },
+        {
+          "name": "handle",
+          "type": "Fenrir::ScriptAssetHandle*",
+          "kind": "pointer",
+          "pointee": "Fenrir::ScriptAssetHandle",
+          "pointeeKind": "struct",
+          "output": true,
+          "doc": "The asset's handle, of no stated type (C#'s AssetHandle<T>.FromNative); the empty handle if the load failed (the store logs why: no such data asset type, a file of another type, or no such file)."
+        }
+      ]
+    },
+    {
+      "name": "DataAssetTree",
+      "namespace": "Fenrir::AssetsNatives",
+      "source": "../src/AssetsScripting.cpp",
+      "state": "Fenrir::AssetsScripting",
+      "doc": "Copies the value tree of the data asset `handle` names, in the tree encoding (AssetStore::DataAssetTree), into `tree`, as much as fits, but only when its revision is not `knownRevision`: the generation cache's one call per check, which copies nothing while the asset is unchanged.",
+      "returns": {
+        "type": "std::int32_t",
+        "kind": "i32",
+        "doc": "The tree's whole length in bytes, so a result larger than the span says how large a span would hold it; zero when the revision is `knownRevision` (nothing copied) or the handle is empty or stale."
+      },
+      "parameters": [
+        {
+          "name": "handle",
+          "type": "const Fenrir::ScriptAssetHandle*",
+          "kind": "pointer",
+          "pointee": "Fenrir::ScriptAssetHandle",
+          "pointeeKind": "struct",
+          "const": true,
+          "input": true,
+          "doc": "One handle, not a span of them, though `knownRevision` follows it."
+        },
+        {
+          "name": "knownRevision",
+          "type": "std::uint32_t",
+          "kind": "u32"
+        },
+        {
+          "name": "tree",
+          "type": "std::uint8_t*",
+          "kind": "pointer",
+          "pointee": "std::uint8_t",
+          "pointeeKind": "u8"
+        },
+        {
+          "name": "capacity",
+          "type": "std::int32_t",
+          "kind": "i32"
+        },
+        {
+          "name": "revision",
+          "type": "std::uint32_t*",
+          "kind": "pointer",
+          "pointee": "std::uint32_t",
+          "pointeeKind": "u32",
+          "output": true,
+          "doc": "The asset's revision now; zero for an empty or stale handle."
+        }
+      ]
+    },
+    {
+      "name": "DataAssetType",
+      "namespace": "Fenrir::AssetsNatives",
+      "source": "../src/AssetsScripting.cpp",
+      "state": "Fenrir::AssetsScripting",
+      "doc": "Writes the canonical name of the type of the data asset `handle` names, the type it was loaded as or one extending it, into `name`, as much as fits: what C# materialises the tree as.",
+      "returns": {
+        "type": "std::int32_t",
+        "kind": "i32",
+        "doc": "The name's whole length in chars, so a result larger than the span says how large a span would hold it; zero for an empty or stale handle."
+      },
+      "parameters": [
+        {
+          "name": "handle",
+          "type": "const Fenrir::ScriptAssetHandle*",
+          "kind": "pointer",
+          "pointee": "Fenrir::ScriptAssetHandle",
+          "pointeeKind": "struct",
+          "const": true
+        },
+        {
+          "name": "name",
+          "type": "char16_t*",
+          "kind": "pointer",
+          "pointee": "char16_t",
+          "pointeeKind": "char16"
+        },
+        {
+          "name": "capacity",
+          "type": "std::int32_t",
+          "kind": "i32"
+        }
+      ]
+    },
+    {
+      "name": "ReplaceDataAsset",
+      "namespace": "Fenrir::AssetsNatives",
+      "source": "../src/AssetsScripting.cpp",
+      "state": "Fenrir::AssetsScripting",
+      "doc": "Swaps the value of the data asset `handle` names for `tree`, a value of its own type in the tree encoding, and bumps its revision (AssetStore::ReplaceDataAsset): every user, C++'s TryGet included, sees it.",
+      "returns": {
+        "type": "bool",
+        "kind": "bool",
+        "doc": "Whether it was swapped: false for a stale handle, an empty tree, or bytes that are not the tree encoding (logged), which leave the asset unchanged."
+      },
+      "parameters": [
+        {
+          "name": "handle",
+          "type": "const Fenrir::ScriptAssetHandle*",
+          "kind": "pointer",
+          "pointee": "Fenrir::ScriptAssetHandle",
+          "pointeeKind": "struct",
+          "const": true
+        },
+        {
+          "name": "tree",
+          "type": "const std::uint8_t*",
+          "kind": "pointer",
+          "pointee": "std::uint8_t",
+          "pointeeKind": "u8",
+          "const": true
+        },
+        {
+          "name": "size",
+          "type": "std::int32_t",
+          "kind": "i32"
+        },
+        {
+          "name": "revision",
+          "type": "std::uint32_t*",
+          "kind": "pointer",
+          "pointee": "std::uint32_t",
+          "pointeeKind": "u32",
+          "output": true,
+          "doc": "The asset's revision after the swap; zero when nothing was swapped."
+        }
+      ]
+    },
+    {
+      "name": "AddDataAsset",
+      "namespace": "Fenrir::AssetsNatives",
+      "source": "../src/AssetsScripting.cpp",
+      "state": "Fenrir::AssetsScripting",
+      "doc": "Adds `tree`, a value of the data asset type named `typeName` in the tree encoding, as a new asset owned by `owner` (AssetStore::AddDataAsset), under the asset path `name` unless it is empty.",
+      "returns": {
+        "type": "bool",
+        "kind": "bool",
+        "doc": "Whether the store accepted it."
+      },
+      "parameters": [
+        {
+          "name": "typeName",
+          "type": "std::string_view",
+          "kind": "string"
+        },
+        {
+          "name": "tree",
+          "type": "const std::uint8_t*",
+          "kind": "pointer",
+          "pointee": "std::uint8_t",
+          "pointeeKind": "u8",
+          "const": true
+        },
+        {
+          "name": "size",
+          "type": "std::int32_t",
+          "kind": "i32"
+        },
+        {
+          "name": "owner",
+          "type": "Fenrir::ScriptAssetOwner",
+          "kind": "enum"
+        },
+        {
+          "name": "name",
+          "type": "std::string_view",
+          "kind": "string"
+        },
+        {
+          "name": "handle",
+          "type": "Fenrir::ScriptAssetHandle*",
+          "kind": "pointer",
+          "pointee": "Fenrir::ScriptAssetHandle",
+          "pointeeKind": "struct",
+          "output": true,
+          "doc": "The asset's handle; the empty handle if the store refused it (logged: no such data asset type, bytes that are not the tree encoding, or a name already taken or outside the asset root)."
+        }
+      ]
+    },
+    {
+      "name": "SaveDataAsset",
+      "namespace": "Fenrir::AssetsNatives",
+      "source": "../src/AssetsScripting.cpp",
+      "state": "Fenrir::AssetsScripting",
+      "doc": "Writes the data asset `handle` names to its own file, as its record's type (AssetStore::SaveDataAsset).",
+      "returns": {
+        "type": "bool",
+        "kind": "bool",
+        "doc": "Whether the file was written, wholly or with references written empty (logged); false for a stale handle, or an asset with no file (added with no name), which writes nothing."
+      },
+      "parameters": [
+        {
+          "name": "handle",
+          "type": "const Fenrir::ScriptAssetHandle*",
+          "kind": "pointer",
+          "pointee": "Fenrir::ScriptAssetHandle",
+          "pointeeKind": "struct",
+          "const": true
+        }
+      ]
+    },
+    {
+      "name": "SaveDataAssetTo",
+      "namespace": "Fenrir::AssetsNatives",
+      "source": "../src/AssetsScripting.cpp",
+      "state": "Fenrir::AssetsScripting",
+      "doc": "Writes the data asset `handle` names to `path`, an asset path, as its record's type (AssetStore::SaveDataAsset to a path).",
+      "returns": {
+        "type": "bool",
+        "kind": "bool",
+        "doc": "Whether the file was written, wholly or with references written empty (logged); false for a stale handle or a path the store refuses."
+      },
+      "parameters": [
+        {
+          "name": "handle",
+          "type": "const Fenrir::ScriptAssetHandle*",
+          "kind": "pointer",
+          "pointee": "Fenrir::ScriptAssetHandle",
+          "pointeeKind": "struct",
+          "const": true
+        },
+        {
+          "name": "path",
+          "type": "std::string_view",
+          "kind": "string"
+        }
+      ]
+    },
+    {
+      "name": "ReferencePath",
+      "namespace": "Fenrir::AssetsNatives",
+      "source": "../src/AssetsScripting.cpp",
+      "state": "Fenrir::AssetsScripting",
+      "doc": "Writes the asset path a tree holds for a reference to `target` holding `handle` (AssetStore::ReferencePath) into `path`, as much as fits.",
+      "returns": {
+        "type": "std::int32_t",
+        "kind": "i32",
+        "doc": "The path's whole length in chars, so a result larger than the span says how large a span would hold it; zero for an empty or stale handle, or an asset with no path (added with no name)."
+      },
+      "parameters": [
+        {
+          "name": "target",
+          "type": "std::string_view",
+          "kind": "string"
+        },
+        {
+          "name": "handle",
+          "type": "const Fenrir::ScriptAssetHandle*",
+          "kind": "pointer",
+          "pointee": "Fenrir::ScriptAssetHandle",
+          "pointeeKind": "struct",
+          "const": true
+        },
+        {
+          "name": "path",
+          "type": "char16_t*",
+          "kind": "pointer",
+          "pointee": "char16_t",
+          "pointeeKind": "char16"
+        },
+        {
+          "name": "capacity",
+          "type": "std::int32_t",
+          "kind": "i32"
+        }
+      ]
+    },
+    {
+      "name": "FindReference",
+      "namespace": "Fenrir::AssetsNatives",
+      "source": "../src/AssetsScripting.cpp",
+      "state": "Fenrir::AssetsScripting",
+      "doc": "Finds the loaded asset a reference to `target` holding the asset path `path` names (AssetStore::FindReference), loading nothing and adding no owner.",
+      "returns": {
+        "type": "bool",
+        "kind": "bool",
+        "doc": "Whether the store has it loaded."
+      },
+      "parameters": [
+        {
+          "name": "target",
+          "type": "std::string_view",
+          "kind": "string"
+        },
+        {
+          "name": "path",
+          "type": "std::string_view",
+          "kind": "string"
+        },
+        {
+          "name": "handle",
+          "type": "Fenrir::ScriptAssetHandle*",
+          "kind": "pointer",
+          "pointee": "Fenrir::ScriptAssetHandle",
+          "pointeeKind": "struct",
+          "output": true,
+          "doc": "The asset's handle, of no stated kind; the empty handle when none is loaded."
+        }
+      ]
     }
   ]
 }

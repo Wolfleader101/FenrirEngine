@@ -377,4 +377,111 @@ internal static unsafe partial class AssetsNative
     [NativeFunction]
     public static partial int GetShaderParameter(in AssetHandle<Shader> shader, int index,
                                                  out ShaderParameter parameter, Span<char> name);
+
+    /// <summary>
+    /// Loads the data asset at `path` for `owner` as the type named `typeName` (AssetStore::LoadDataAsset): the file's
+    /// type must be it or one extending it.
+    /// </summary>
+    /// <param name="handle">
+    /// The asset's handle, of no stated type (C#'s AssetHandle&lt;T&gt;.FromNative); the empty handle if the load
+    /// failed (the store logs why: no such data asset type, a file of another type, or no such file).
+    /// </param>
+    /// <returns>Whether it loaded, wholly or in part.</returns>
+    [NativeFunction]
+    public static partial bool LoadDataAsset(ReadOnlySpan<char> path, ReadOnlySpan<char> typeName, AssetOwner owner,
+                                             out NativeAssetHandle handle);
+
+    /// <summary>
+    /// Copies the value tree of the data asset `handle` names, in the tree encoding (AssetStore::DataAssetTree), into
+    /// `tree`, as much as fits, but only when its revision is not `knownRevision`: the generation cache's one call per
+    /// check, which copies nothing while the asset is unchanged.
+    /// </summary>
+    /// <param name="handle">One handle, not a span of them, though `knownRevision` follows it.</param>
+    /// <param name="revision">The asset's revision now; zero for an empty or stale handle.</param>
+    /// <returns>
+    /// The tree's whole length in bytes, so a result larger than the span says how large a span would hold it; zero
+    /// when the revision is `knownRevision` (nothing copied) or the handle is empty or stale.
+    /// </returns>
+    [NativeFunction]
+    public static partial int DataAssetTree(in NativeAssetHandle handle, uint knownRevision, Span<byte> tree,
+                                            out uint revision);
+
+    /// <summary>
+    /// Writes the canonical name of the type of the data asset `handle` names, the type it was loaded as or one
+    /// extending it, into `name`, as much as fits: what C# materialises the tree as.
+    /// </summary>
+    /// <returns>
+    /// The name's whole length in chars, so a result larger than the span says how large a span would hold it; zero for
+    /// an empty or stale handle.
+    /// </returns>
+    [NativeFunction]
+    public static partial int DataAssetType(in NativeAssetHandle handle, Span<char> name);
+
+    /// <summary>
+    /// Swaps the value of the data asset `handle` names for `tree`, a value of its own type in the tree encoding, and
+    /// bumps its revision (AssetStore::ReplaceDataAsset): every user, C++'s TryGet included, sees it.
+    /// </summary>
+    /// <param name="revision">The asset's revision after the swap; zero when nothing was swapped.</param>
+    /// <returns>
+    /// Whether it was swapped: false for a stale handle, an empty tree, or bytes that are not the tree encoding
+    /// (logged), which leave the asset unchanged.
+    /// </returns>
+    [NativeFunction]
+    public static partial bool ReplaceDataAsset(in NativeAssetHandle handle, ReadOnlySpan<byte> tree,
+                                                out uint revision);
+
+    /// <summary>
+    /// Adds `tree`, a value of the data asset type named `typeName` in the tree encoding, as a new asset owned by
+    /// `owner` (AssetStore::AddDataAsset), under the asset path `name` unless it is empty.
+    /// </summary>
+    /// <param name="handle">
+    /// The asset's handle; the empty handle if the store refused it (logged: no such data asset type, bytes that are
+    /// not the tree encoding, or a name already taken or outside the asset root).
+    /// </param>
+    /// <returns>Whether the store accepted it.</returns>
+    [NativeFunction]
+    public static partial bool AddDataAsset(ReadOnlySpan<char> typeName, ReadOnlySpan<byte> tree, AssetOwner owner,
+                                            ReadOnlySpan<char> name, out NativeAssetHandle handle);
+
+    /// <summary>
+    /// Writes the data asset `handle` names to its own file, as its record's type (AssetStore::SaveDataAsset).
+    /// </summary>
+    /// <returns>
+    /// Whether the file was written, wholly or with references written empty (logged); false for a stale handle, or an
+    /// asset with no file (added with no name), which writes nothing.
+    /// </returns>
+    [NativeFunction]
+    public static partial bool SaveDataAsset(in NativeAssetHandle handle);
+
+    /// <summary>
+    /// Writes the data asset `handle` names to `path`, an asset path, as its record's type (AssetStore::SaveDataAsset
+    /// to a path).
+    /// </summary>
+    /// <returns>
+    /// Whether the file was written, wholly or with references written empty (logged); false for a stale handle or a
+    /// path the store refuses.
+    /// </returns>
+    [NativeFunction]
+    public static partial bool SaveDataAssetTo(in NativeAssetHandle handle, ReadOnlySpan<char> path);
+
+    /// <summary>
+    /// Writes the asset path a tree holds for a reference to `target` holding `handle` (AssetStore::ReferencePath) into
+    /// `path`, as much as fits.
+    /// </summary>
+    /// <returns>
+    /// The path's whole length in chars, so a result larger than the span says how large a span would hold it; zero for
+    /// an empty or stale handle, or an asset with no path (added with no name).
+    /// </returns>
+    [NativeFunction]
+    public static partial int ReferencePath(ReadOnlySpan<char> target, in NativeAssetHandle handle, Span<char> path);
+
+    /// <summary>
+    /// Finds the loaded asset a reference to `target` holding the asset path `path` names (AssetStore::FindReference),
+    /// loading nothing and adding no owner.
+    /// </summary>
+    /// <param name="handle">The asset's handle, of no stated kind; the empty handle when none is loaded.</param>
+    /// <returns>Whether the store has it loaded.</returns>
+    [NativeFunction]
+    public static partial bool FindReference(ReadOnlySpan<char> target, ReadOnlySpan<char> path,
+                                             out NativeAssetHandle handle);
 }

@@ -14,9 +14,13 @@
 #include <utility>
 #include <vector>
 
+#include "DataAssetsTestPackage.hpp"
+#include "Generated/DataAssetsTestPackageTypes.hpp"
+
 #include "FenrirAssets/Assets.hpp"
 #include "FenrirAssets/ShaderContainer.hpp"
 #include "FenrirAssetsScripting/AssetsScripting.hpp"
+#include "FenrirTypes/TypeRegistry.hpp"
 
 namespace Fenrir::Testing
 {
@@ -87,14 +91,19 @@ namespace Fenrir::Testing
         return data;
     }
 
-    // Assets with its asset root FenrirAssets's test fixtures.
+    // Assets with its asset root FenrirAssets's test fixtures, or `root`, and FenrirAssets' data asset test package's
+    // types registered, as a game registers its own, before scripting admits the fixture's C# data asset type that
+    // extends one of them (Fixture/EnchantedWeapon.cs).
     struct AssetsPackages
     {
-        explicit AssetsPackages(App& app)
-            : assets(Assets::Install(app, {std::filesystem::absolute(FENRIR_ASSETS_FIXTURES)}))
+        explicit AssetsPackages(App& app,
+                                std::filesystem::path root = std::filesystem::absolute(FENRIR_ASSETS_FIXTURES))
+            : registered(Generated::RegisterDataAssetsTestPackageTypes(app.GetResource<TypeRegistry>())),
+              assets(Assets::Install(app, {std::move(root)}))
         {
         }
 
+        bool registered;
         Assets assets;
     };
 
@@ -102,15 +111,51 @@ namespace Fenrir::Testing
     // with assets' extension.
     struct AssetsScriptingApp : ExtensionTestApp<AssetsPackages>
     {
-        AssetsScriptingApp()
-            : ExtensionTestApp(FixtureFromEnvironment("FENRIR_TEST_ASSETS_FIXTURE"), {Assets::ScriptingExtension()})
+        AssetsScriptingApp() : AssetsScriptingApp(std::filesystem::absolute(FENRIR_ASSETS_FIXTURES))
         {
+        }
+
+        // With its asset root `root`: a test's own, which a save may write into.
+        explicit AssetsScriptingApp(std::filesystem::path root)
+            : ExtensionTestApp(FixtureFromEnvironment("FENRIR_TEST_ASSETS_FIXTURE"), {Assets::ScriptingExtension()},
+                               std::move(root))
+        {
+            {
+                INFO("The data asset test package's types did not register");
+                REQUIRE(registered);
+            }
             shader = Store().AddBuiltin<Shader>(FixtureShaderName, FixtureShader());
             INFO("The fixture shader was refused");
             REQUIRE(Store().IsValid(shader));
         }
 
+        AssetsScriptingApp(const AssetsScriptingApp&) = delete;
+        AssetsScriptingApp& operator=(const AssetsScriptingApp&) = delete;
+
+        // Frees the data assets of the script's types a test made, before scripting stops, so the generation's end
+        // finds their types free rather than keeping them.
+        ~AssetsScriptingApp()
+        {
+            for (const DataAssetHandle& handle : scriptData)
+            {
+                (void)Store().Unload(handle.As<AssetsTest::WeaponData>());
+            }
+        }
+
         AssetHandle<Shader> shader;
+
+        // The data assets of the script's types the test made (Hold), each freed as the app ends.
+        std::vector<DataAssetHandle> scriptData;
+
+        // Keeps `handle`, a data asset of one of the script's types, to free as the app ends; gives it back.
+        DataAssetHandle Hold(DataAssetHandle handle)
+        {
+            if (!handle.IsEmpty())
+            {
+                scriptData.push_back(handle);
+            }
+            return handle;
+        }
 
         AssetStore& Store()
         {

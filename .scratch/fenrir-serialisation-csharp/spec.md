@@ -52,7 +52,7 @@ It builds on the types, format, data-assets and scenes specs. All four are built
 - **FenrirScripting:** the `ComponentTable` and `EventTable`, `ScriptComponents.Report<T>`, `ScriptReport`, and `ScriptData::Admit` and `Forget`. These are all or nothing.
 
 **What must land first.**
-- **The scripting-reach spec** (`.scratch/fenrir-scripting-reach/spec.md`, integration branch `fenrir-scripting-reach`): its `Scenes` facade must be on main before tickets 10 and 11 start. Its other tickets don't block this spec.
+- **The scripting-reach spec** (`.scratch/fenrir-scripting-reach/spec.md`, integration branch `fenrir-scripting-reach`): its `Scenes` facade must be on main before tickets 09 and 10 start. Its other tickets don't block this spec.
 
 **The build.**
 - It is configured with `FENRIR_ENABLE_SCRIPTING` on, as every scripting ticket is.
@@ -257,7 +257,8 @@ Where each part lives (ADR-0083):
   - `IDataAsset` and the attributes;
   - `TreeNode`, with its reader and writer;
   - `DataAssetCodecs` and the generation cache;
-  - the generic `Load<T>` routing, `TryGet<T>`, `Replace<T>` and `Add<T>`;
+  - the generic `Load<T>` routing, `TryGet<T>`, `Replace<T>`, `Add<T>` and `Save<T>`;
+  - the tree reference resolver over the reference natives;
   - the facade's defaulted-parent overloads;
   - the C++ side: the tree-backed record, the description arena and `Unregister`.
 - No per-type hand-written mapping (ADR-0083).
@@ -303,7 +304,7 @@ The tests use the scripting fixtures' seams, with no window.
 | 06 | Iris.Bindings emits data asset classes and codecs for `data-asset` role types, maps their handles, and extends the defaults test | 04 |
 | 07 | The tree natives, `Load<T>` routing, the generation cache, `TryGet<T>`, `Replace<T>`, `Add<T>` and `Save`, with the fixture's C# type extending a C++ one | 02, 05, 06 |
 | 08 | A script reload rematerialises from kept trees: FenrirAssets' V2 fixture with a changed shape and a moved version | 07 |
-| 09 | The C# scene doors: `LoadScene`, `CopyScene`, both `SaveScene`s, and a deferred `LoadSceneInto`, with the `Script*` result structs | 03 |
+| 09 | The C# scene doors: `LoadScene`, `CopyScene`, both `SaveScene`s, and a deferred `LoadSceneInto`, with the `Script*` result structs | 03, 08 |
 | 10 | Deferred `Instantiate` and `Unpack`, `ScriptInstanceResult`, and a public `AssetStore::FindInInstance` with its native | 09 |
 | 11 | FenrirScripting's README and Fenrir.Assets' docs, and ScriptingDemo loading a C# data asset and a scene from C# | 08, 10 |
 
@@ -313,8 +314,8 @@ How the tickets stack:
 - **03, 04 and 05** touch `packages/FenrirScripting/Managed/` and `packages/FenrirScripting/src/`, so they stack in order. 08 joins them later.
 - **06** touches only `packages/Iris/Tools/Iris.Bindings/`. It runs off 04, beside 05.
 - **07, 09 and 10** touch `packages/FenrirAssets/Scripting/`: its `AssetsScripting.cpp`, binding configuration and fixture.
-  - 09 and 10 stack off 03, beside 04 to 06. Neither starts until the scripting-reach spec's `Scenes` facade is on main.
-  - 07 is cut once 02, 05, 06 and 10 are in the base, and 08 stacks on it.
+  - 07 and 08 go first (the user, 2026-11-30): 07 is cut once 02, 05 and 06 are in the base, and 08 stacks on it.
+  - 09 and 10 stack on 08 once the scripting-reach spec's `Scenes` facade is on main, 10 on 09.
 - **11** is last.
 
 ## Out of scope
@@ -352,4 +353,7 @@ How the tickets stack:
 - **`FindInInstance`** (the user, 2026-11-28). It becomes a public `AssetStore` door, rather than the `InstanceResult` map being crossed.
 - **Result structs.** These are new flat `ScriptSceneLoadResult`, `ScriptSceneSaveResult` and `ScriptInstanceResult` types, since the C++ results hold vectors, maps and a `Scene*`. They carry status and counts, but not the roots list or the diagnostics.
 - **The fixed-string forms.** `[FixedString]` takes both a `fixed byte` buffer and an `[InlineArray]` byte struct, since mirrors use either. Component offsets are measured at run time.
+- **`Save` from C#** (ticket 07). The data asset natives take the kind-neutral handle, which is `internal`, so `Assets.Save` is hand-written over `SaveDataAsset` and `SaveDataAssetTo` rather than a `@facade` mark, as `Load<T>`, `Unload` and `IsValid` are.
+- **`TryGet<T>` of a subtype record** (ticket 07). A miss asks `DataAssetType` for the record's type and materialises that type's class when it is a `T`, so a `TryGet<Base>` then `Replace` keeps a subtype's own fields.
+- **The reference resolver** (the user, 2026-11-30, in ticket 07). Fenrir.Assets installs `TreeReferences.Resolver` over two natives and two public `AssetStore` doors, `ReferencePath(target, reference)` and `FindReference(target, path)`, which loads nothing and adds no owner. So a C# codec writes a handle as its target's path and reads it back, and an unchanged `Replace` keeps every reference.
 - **Metadata attribute names.** They take the commands' names (`[DisplayName]` for `@display`, `[ReadOnly]` for `@readonly`) and live in `Fenrir.Scripting`, so a script that also imports `System.ComponentModel` qualifies them.

@@ -16,6 +16,7 @@ fenrir_scripting_tests(Assets
         MeshLods.cpp
         SceneComponents.cpp
         DataAssets.cpp
+        CSharpDataAssets.cpp
         DataAssetTrees.hpp
         Generated/DataAssetsTestDefaultsTests.cpp
         Generated/DataAssetsTestMappings.hpp

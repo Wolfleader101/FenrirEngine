@@ -14,7 +14,7 @@
   Diagnostics and roots are not crossed.
 - **Before starting:** the scripting-reach spec's `Scenes` facade must be on main. If it is not, stop and tell the user.
 
-**Blocked by:** 03.
+**Blocked by:** 03, 08.
 
 **Touches:** `packages/FenrirAssets/Scripting/` (`include/FenrirAssetsScripting/ScriptAssets.hpp`, `src/AssetsScripting.cpp`, its `.api.toml` and binding configuration, the fixture, `Tests/`)
 
