@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -16,6 +17,7 @@
 #include "FenrirECS/EntityId.hpp"
 #include "FenrirECS/EntityList.hpp"
 #include "FenrirECS/SceneComponents.hpp"
+#include "FenrirLogger/ILogger.hpp"
 #include "FenrirSerialisation/Bridge.hpp"
 #include "FenrirSerialisation/Diagnostic.hpp"
 #include "FenrirSerialisation/Value.hpp"
@@ -23,7 +25,6 @@
 
 namespace Fenrir
 {
-    class ILogger;
     class TypeRegistry;
     struct FieldInfo;
     struct TypeDescription;
@@ -176,6 +177,35 @@ namespace Fenrir::Detail
      */
     std::size_t ReportEmptied(ReferenceReading& reading, const Serialisation::Value& data, std::string_view path,
                               ILogger& logger, std::vector<Serialisation::Diagnostic>& diagnostics);
+
+    /** @brief A logger that drops everything, for a read whose diagnostics its caller keeps or has already logged. */
+    class NullLogger final : public ILogger
+    {
+      public:
+        void AddLogger(std::shared_ptr<ILogger>) override
+        {
+        }
+        void RemoveLogger(std::shared_ptr<ILogger>) override
+        {
+        }
+
+      protected:
+        void LogImpl(std::string_view) override
+        {
+        }
+        void InfoImpl(std::string_view) override
+        {
+        }
+        void WarnImpl(std::string_view) override
+        {
+        }
+        void ErrorImpl(std::string_view) override
+        {
+        }
+        void FatalImpl(std::string_view) override
+        {
+        }
+    };
 
     /** @brief The envelope's file format version (ADR-0077 §2): the one this reader reads and the writers write. */
     inline constexpr std::uint64_t EnvelopeFormat = 1;

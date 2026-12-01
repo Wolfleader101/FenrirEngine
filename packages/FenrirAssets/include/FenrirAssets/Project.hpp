@@ -61,6 +61,7 @@ namespace Fenrir
         [[nodiscard]] static Project Load(const std::filesystem::path& path, std::span<const std::string> overrides,
                                           ILogger& logger);
 
+        /** @brief A moved-from project holds nothing, and may only be assigned to or destroyed. */
         ~Project();
         Project(const Project&) = delete;
         Project& operator=(const Project&) = delete;
@@ -100,7 +101,8 @@ namespace Fenrir
          * before the first `Get<T>`, it runs on `T`'s entry when that is older than `T`.
          *
          * Refused with one error, as `Serialisation::RegisterUpgrader` refuses, for a `fromVersion` of 0 or at or above
-         * `T`'s version, or a second upgrader from the same version.
+         * `T`'s version, or a second upgrader from the same version. The error is logged through the project's logger
+         * but kept out of `Diagnostics()`, since it is the caller's code at fault, not the project file.
          *
          * @return Whether it was added.
          */
