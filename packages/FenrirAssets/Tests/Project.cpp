@@ -29,13 +29,50 @@ using Catch::Matchers::WithinAbs;
 
 namespace
 {
-    // A logger keeping errors and warnings apart, and the project files' directory.
+    // A RecordingLogger that keeps its `Info`s too, where `Load` logs the stack.
+    class StackLogger final : public RecordingLogger
+    {
+      public:
+        StackLogger(std::shared_ptr<std::vector<std::string>> errors,
+                    std::shared_ptr<std::vector<std::string>> warnings, std::shared_ptr<std::vector<std::string>> infos)
+            : RecordingLogger(std::move(errors), std::move(warnings)), m_infos(std::move(infos))
+        {
+        }
+
+      protected:
+        void InfoImpl(std::string_view message) override
+        {
+            m_infos->emplace_back(message);
+        }
+
+      private:
+        std::shared_ptr<std::vector<std::string>> m_infos;
+    };
+
+    // A logger keeping errors, warnings and infos apart, and the project files' directory.
     struct ProjectTest
     {
         std::shared_ptr<std::vector<std::string>> errors = std::make_shared<std::vector<std::string>>();
         std::shared_ptr<std::vector<std::string>> warnings = std::make_shared<std::vector<std::string>>();
-        RecordingLogger logger{errors, warnings};
+        std::shared_ptr<std::vector<std::string>> infos = std::make_shared<std::vector<std::string>>();
+        StackLogger logger{errors, warnings, infos};
         TempRoot root;
+
+        // Copies the stack's project file and its platform files into the temporary directory.
+        void CopyStack()
+        {
+            for (const std::string_view name : {"stack.project.json5", "stack.project.windows.json5",
+                                                "stack.project.linux.json5", "stack.project.macos.json5"})
+            {
+                root.Copy(AssetsTest::Fixtures() / "project" / name, name);
+            }
+        }
+
+        // Loads the stack's project file with `overrides` as its `--set`s.
+        Fenrir::Project LoadStack(const std::vector<std::string>& overrides)
+        {
+            return Fenrir::Project::Load(root.Path() / "stack.project.json5", overrides, logger);
+        }
 
         // Copies the fixture project file `name` into the temporary directory, and loads it from there.
         Fenrir::Project LoadFixture(std::string_view name)
@@ -362,4 +399,279 @@ TEST_CASE("A broken part of a project file is reported, and the rest still reads
     INFO("a `sub` is one warning");
     REQUIRE(CountContaining(*test.warnings, "`sub`") == 1);
     REQUIRE(project.Diagnostics().size() == 2);
+}
+
+namespace
+{
+    // The local file the stack tests write: it cannot be committed under its own ignore line.
+    constexpr std::string_view LocalFile = R"(// The developer's own layer, above the platform file.
+{
+  format: 1,
+  type: "Fenrir::Project",
+  version: 1,
+  data: {
+    "AssetsTest::GraphicsSettings": {
+      version: 2,
+      skybox: "sky/local.hdr",
+      // Replaces the list below whole.
+      shaderDirectories: ["local-shaders"],
+      grading: {lut: "luts/local.png"},
+    },
+    "Fenrir::ProjectConfig": {name: "Local Game"},
+  },
+})";
+
+    // The stack tests' `--set`s: a bool, a nested struct's field, and two bare words read as strings.
+    const std::vector<std::string> StackOverrides = {
+        "AssetsTest::GraphicsSettings.bloom=true",
+        "AssetsTest::GraphicsSettings.grading.strength=0.9",
+        "Fenrir::AssetsConfig.root=elsewhere",
+        "Fenrir::ProjectConfig.firstScene=scenes/debug.scene.json5",
+    };
+
+    using Layer = Fenrir::Project::Layer;
+} // namespace
+
+TEST_CASE("The project, platform and local files and the command line merge field by field", "[assets][project]")
+{
+    ProjectTest test;
+    test.CopyStack();
+    test.root.Write("stack.project.local.json5", LocalFile);
+    Fenrir::Project project = test.LoadStack(StackOverrides);
+
+    const GraphicsSettings graphics = project.Get<GraphicsSettings>();
+    const Fenrir::AssetsConfig assets = project.Get<Fenrir::AssetsConfig>();
+    const Fenrir::ProjectConfig game = project.Get<Fenrir::ProjectConfig>();
+
+    INFO("each field is the highest layer's that sets it");
+    REQUIRE(graphics.shadowResolution == 4096);
+    REQUIRE(graphics.bloom);
+    REQUIRE(graphics.skybox.generic_string() == test.Beside("sky/local.hdr"));
+    REQUIRE(assets.reloadInterval == 100);
+    REQUIRE(assets.reloadDebounce == 20);
+    REQUIRE(game.name == "Local Game");
+    REQUIRE(game.firstScene == "scenes/debug.scene.json5");
+    INFO("a nested struct merges by field: the local lut, the command line's strength");
+    REQUIRE(graphics.grading.lut.generic_string() == test.Beside("luts/local.png"));
+    REQUIRE_THAT(graphics.grading.strength, WithinAbs(0.9, 1e-6));
+    INFO("a list replaces the list below it whole");
+    REQUIRE(graphics.shaderDirectories.size() == 1);
+    REQUIRE(graphics.shaderDirectories[0].generic_string() == test.Beside("local-shaders"));
+    INFO("a field no layer sets keeps the caller's default");
+    REQUIRE_FALSE(graphics.capture.has_value());
+    REQUIRE(assets.hotReload);
+    INFO("every layer read cleanly");
+    REQUIRE(project.Diagnostics().empty());
+    REQUIRE(test.errors->empty());
+    REQUIRE(test.warnings->empty());
+}
+
+TEST_CASE("A layer file's path resolves against its directory, and a --set's against the working directory",
+          "[assets][project]")
+{
+    ProjectTest test;
+    test.CopyStack();
+    test.root.Write("stack.project.local.json5", LocalFile);
+    Fenrir::Project project = test.LoadStack(StackOverrides);
+
+    const GraphicsSettings graphics = project.Get<GraphicsSettings>();
+    const Fenrir::AssetsConfig assets = project.Get<Fenrir::AssetsConfig>();
+
+    INFO("the local file's skybox is beside the local file");
+    REQUIRE(graphics.skybox.generic_string() == test.Beside("sky/local.hdr"));
+    INFO("the command line's root is in the working directory, not beside the project file");
+    REQUIRE(assets.root.generic_string() ==
+            (std::filesystem::current_path() / "elsewhere").lexically_normal().generic_string());
+}
+
+TEST_CASE("Provenance names the layer that set each field", "[assets][project]")
+{
+    ProjectTest test;
+    test.CopyStack();
+    test.root.Write("stack.project.local.json5", LocalFile);
+    Fenrir::Project project = test.LoadStack(StackOverrides);
+    constexpr std::string_view graphics = "AssetsTest::GraphicsSettings";
+
+    INFO("before any Get, as the files spell the fields");
+    REQUIRE(project.Provenance(graphics, "shadowResolution") == Layer::Platform);
+    REQUIRE(project.Provenance("Fenrir::AssetsConfig", "reloadInterval") == Layer::Project);
+
+    static_cast<void>(project.Get<GraphicsSettings>());
+    static_cast<void>(project.Get<Fenrir::AssetsConfig>());
+
+    INFO("each layer, and the default for a field none sets");
+    REQUIRE(project.Provenance("Fenrir::AssetsConfig", "reloadInterval") == Layer::Project);
+    REQUIRE(project.Provenance("Fenrir::AssetsConfig", "reloadDebounce") == Layer::Platform);
+    REQUIRE(project.Provenance(graphics, "shadowResolution") == Layer::Platform);
+    REQUIRE(project.Provenance(graphics, "skybox") == Layer::Local);
+    REQUIRE(project.Provenance(graphics, "shaderDirectories") == Layer::Local);
+    REQUIRE(project.Provenance(graphics, "bloom") == Layer::CommandLine);
+    REQUIRE(project.Provenance("Fenrir::AssetsConfig", "root") == Layer::CommandLine);
+    REQUIRE(project.Provenance(graphics, "capture") == Layer::Default);
+    REQUIRE(project.Provenance("Fenrir::AssetsConfig", "hotReload") == Layer::Default);
+    INFO("a nested struct's fields each by its own layer, and the struct by the highest inside it");
+    REQUIRE(project.Provenance(graphics, "grading.lut") == Layer::Local);
+    REQUIRE(project.Provenance(graphics, "grading.strength") == Layer::CommandLine);
+    REQUIRE(project.Provenance(graphics, "grading") == Layer::CommandLine);
+    INFO("a type no layer holds is all defaults");
+    REQUIRE(project.Provenance("Fenrir::WindowConfig", "width") == Layer::Default);
+}
+
+TEST_CASE("Provenance follows an upgrader's rename", "[assets][project]")
+{
+    ProjectTest test;
+    test.root.Copy(AssetsTest::Fixtures() / "project" / "old.project.json5", "old.project.json5");
+    test.root.Write("old.project.local.json5", R"({
+  format: 1,
+  type: "Fenrir::Project",
+  version: 1,
+  data: {"AssetsTest::GraphicsSettings": {version: 2, bloom: true}},
+})");
+    Fenrir::Project project = Fenrir::Project::Load(test.root.Path() / "old.project.json5", {}, test.logger);
+
+    REQUIRE(project.RegisterUpgrader<GraphicsSettings>(1, RenameShadowSize));
+    const GraphicsSettings graphics = project.Get<GraphicsSettings>();
+
+    INFO("each layer's entry is upgraded from its own version, then merged");
+    REQUIRE(graphics.shadowResolution == 512);
+    REQUIRE(graphics.bloom);
+    REQUIRE(project.Provenance("AssetsTest::GraphicsSettings", "shadowResolution") == Layer::Project);
+    REQUIRE(project.Provenance("AssetsTest::GraphicsSettings", "shadowSize") == Layer::Default);
+    REQUIRE(project.Provenance("AssetsTest::GraphicsSettings", "bloom") == Layer::Local);
+    REQUIRE(project.Diagnostics().empty());
+}
+
+TEST_CASE("Load logs the stack once: each layer's file and each field set, with its value and layer",
+          "[assets][project]")
+{
+    ProjectTest test;
+    test.CopyStack();
+    test.root.Write("stack.project.local.json5", LocalFile);
+    Fenrir::Project project = test.LoadStack(StackOverrides);
+
+    REQUIRE(test.infos->size() == 1);
+    const std::string& stack = test.infos->front();
+    INFO(stack);
+    INFO("each layer, found");
+    REQUIRE(stack.find("project: " + test.Beside("stack.project.json5") + " (found)") != std::string::npos);
+    REQUIRE(stack.find("platform: ") != std::string::npos);
+    REQUIRE(stack.find("local: " + test.Beside("stack.project.local.json5") + " (found)") != std::string::npos);
+    REQUIRE(stack.find("command line: 4 `--set`") != std::string::npos);
+    INFO("each field set, with its value and the layer that set it");
+    REQUIRE(stack.find("AssetsTest::GraphicsSettings.shadowResolution = 4096 (platform)") != std::string::npos);
+    REQUIRE(stack.find("AssetsTest::GraphicsSettings.shaderDirectories = [\"local-shaders\"] (local)") !=
+            std::string::npos);
+    REQUIRE(stack.find("AssetsTest::GraphicsSettings.grading.lut = \"luts/local.png\" (local)") != std::string::npos);
+    REQUIRE(stack.find("AssetsTest::GraphicsSettings.grading.strength = 0.9 (command line)") != std::string::npos);
+    REQUIRE(stack.find("Fenrir::AssetsConfig.reloadInterval = 100 (project)") != std::string::npos);
+    REQUIRE(stack.find("Fenrir::ProjectConfig.firstScene = \"scenes/debug.scene.json5\" (command line)") !=
+            std::string::npos);
+    INFO("an entry's version is no field");
+    REQUIRE(stack.find(".version") == std::string::npos);
+    INFO("a Get logs nothing more");
+    static_cast<void>(project.Get<GraphicsSettings>());
+    REQUIRE(test.infos->size() == 1);
+}
+
+TEST_CASE("A missing platform or local file is absent, with no diagnostic", "[assets][project]")
+{
+    ProjectTest test;
+    test.root.Copy(AssetsTest::Fixtures() / "project" / "stack.project.json5", "stack.project.json5");
+    Fenrir::Project project = test.LoadStack({});
+
+    const GraphicsSettings graphics = project.Get<GraphicsSettings>();
+
+    INFO("the project file alone sets what it sets");
+    REQUIRE(graphics.shadowResolution == 2048);
+    REQUIRE(project.Provenance("AssetsTest::GraphicsSettings", "shadowResolution") == Layer::Project);
+    INFO("the log names them absent");
+    REQUIRE(test.infos->size() == 1);
+    REQUIRE(CountContaining(*test.infos, "stack.project.local.json5 (absent)") == 1);
+    REQUIRE(CountContaining(*test.infos, "command line: 0 `--set`") == 1);
+    REQUIRE(project.Diagnostics().empty());
+    REQUIRE(test.errors->empty());
+    REQUIRE(test.warnings->empty());
+}
+
+TEST_CASE("A broken layer file still applies what reads, and is named in its diagnostics", "[assets][project]")
+{
+    ProjectTest test;
+    test.CopyStack();
+    test.root.Write("stack.project.local.json5", R"({
+  format: 1,
+  type: "Fenrir::Project",
+  version: 1,
+  data: {
+    "Fenrir::ProjectConfig": {name: "Local Game", nmae: "typo"},
+    "Fenrir::AssetsConfig": {reloadInterval: "often"},
+  },
+})");
+    Fenrir::Project project = test.LoadStack({});
+
+    const Fenrir::ProjectConfig game = project.Get<Fenrir::ProjectConfig>();
+    const Fenrir::AssetsConfig assets = project.Get<Fenrir::AssetsConfig>();
+
+    INFO("the fields that read apply");
+    REQUIRE(game.name == "Local Game");
+    INFO("one that does not keeps the value below it, the project file's");
+    REQUIRE(assets.reloadInterval == 100);
+    INFO("the unknown field warns, and the bad value errs, each naming the local file and its line");
+    REQUIRE(CountContaining(*test.warnings, "stack.project.local.json5:6:") == 1);
+    REQUIRE(CountContaining(*test.errors, "stack.project.local.json5:7:") == 1);
+}
+
+TEST_CASE("An older entry in a higher layer with no upgrader keeps the caller's defaults", "[assets][project]")
+{
+    ProjectTest test;
+    test.CopyStack();
+    test.root.Write("stack.project.local.json5", R"({
+  format: 1,
+  type: "Fenrir::Project",
+  version: 1,
+  data: {"AssetsTest::GraphicsSettings": {shadowSize: 256}},
+})");
+    Fenrir::Project project = test.LoadStack({});
+
+    GraphicsSettings defaults;
+    defaults.shadowResolution = 64;
+    const GraphicsSettings graphics = project.Get<GraphicsSettings>(defaults);
+
+    INFO("no layer applies, not even the project file's");
+    REQUIRE(graphics.shadowResolution == 64);
+    REQUIRE(graphics.bloom);
+    REQUIRE(project.Provenance("AssetsTest::GraphicsSettings", "shadowResolution") == Layer::Default);
+    INFO("one error, the missing step's, in the local file");
+    REQUIRE(test.errors->size() == 1);
+    REQUIRE(CountContaining(*test.errors, "stack.project.local.json5") == 1);
+}
+
+TEST_CASE("A --set that is no Type.field=value is an error, and the others apply", "[assets][project]")
+{
+    ProjectTest test;
+    test.CopyStack();
+    const std::vector<std::string> overrides = {
+        "nonsense",
+        "Fenrir::ProjectConfig=3",
+        "Fenrir::ProjectConfig..name=x",
+        "Fenrir::ProjectConfig.name=[1,",
+        "Fenrir::ProjectConfig.firstScene=\"quoted.scene.json5\"",
+        "Fenrir::AssetsConfig.reloadInterval=7",
+        "Fenrir::AssetsConfig.reloadInterval=8",
+    };
+    Fenrir::Project project = test.LoadStack(overrides);
+
+    const Fenrir::ProjectConfig game = project.Get<Fenrir::ProjectConfig>();
+    const Fenrir::AssetsConfig assets = project.Get<Fenrir::AssetsConfig>();
+
+    INFO("each malformed one is one error naming it");
+    REQUIRE(test.errors->size() == 4);
+    REQUIRE(CountContaining(*test.errors, "`nonsense`") == 1);
+    REQUIRE(CountContaining(*test.errors, "`Fenrir::ProjectConfig.name=[1,`") == 1);
+    INFO("the name stays the project file's");
+    REQUIRE(game.name == "Stack Game");
+    INFO("a quoted string reads as JSON5");
+    REQUIRE(game.firstScene == "quoted.scene.json5");
+    INFO("a later --set of the same field wins");
+    REQUIRE(assets.reloadInterval == 8);
+    REQUIRE(project.Provenance("Fenrir::AssetsConfig", "reloadInterval") == Layer::CommandLine);
 }
