@@ -1,0 +1,28 @@
+// The bottom file of a stack of layers (ADR-0084): the platform files beside it, the local file the test writes and
+// the test's `--set`s each override some of it.
+{
+  format: 1,
+  type: "Fenrir::Project",
+  version: 1,
+  data: {
+    "AssetsTest::GraphicsSettings": {
+      version: 2,
+      shadowResolution: 2048,
+      bloom: false,
+      skybox: "sky/project.hdr",
+      shaderDirectories: ["shaders", "common"],
+      grading: {
+        lut: "luts/project.png",
+        strength: 0.5,
+      },
+    },
+    "Fenrir::AssetsConfig": {
+      root: "content",
+      reloadInterval: 100,
+    },
+    "Fenrir::ProjectConfig": {
+      name: "Stack Game",
+      firstScene: "scenes/start.scene.json5",
+    },
+  },
+}

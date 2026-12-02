@@ -18,9 +18,21 @@
 
 **Touches:** `packages/FenrirAssets/` (`include/FenrirAssets/Project.hpp`, `src/Project.cpp`, `Tests/Project.cpp`, `fixtures/project/`), `.gitignore`, `README.md`
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] A stack of project, platform and local files plus `--set` gives the merged values, with a nested struct merged and a list replaced.
-- [ ] `Provenance` names each field's layer, and the logged stack lists each layer and each changed field.
-- [ ] A path in the local file resolves against that file's directory, and one in `--set` against the working directory.
-- [ ] `.gitignore` and the README section are in place.
+- [x] A stack of project, platform and local files plus `--set` gives the merged values, with a nested struct merged and a list replaced.
+- [x] `Provenance` names each field's layer, and the logged stack lists each layer and each changed field.
+- [x] A path in the local file resolves against that file's directory, and one in `--set` against the working directory.
+- [x] `.gitignore` and the README section are in place.
+
+## Comments
+
+- **Each layer is read on its own, then applied in order.** `Get<T>` upgrades each layer's entry from its own `version` and reads it through `FromTree` over the value the layers below left. That gives the merge: a field a layer leaves out keeps the value below, a nested struct merges by field, and a list replaces the list below. Each diagnostic names its own layer's file and line. A value a layer cannot read keeps the value below it.
+- **A missing step in any layer keeps every default.** The spec says such an entry "applies nothing for that type", so no layer of that type applies.
+- **A `--set` is at the type's own version.** It has no `version`, and is written now for the type as it is, so it is never upgraded. A file's entry with no `version` is at 1, as before.
+- **A bare word.** A `--set` value that does not read as JSON5, and does not open with `{`, `[` or a quote, reads as a string, so `--set Fenrir::ProjectConfig.firstScene=scenes/debug.scene.json5` needs no quotes. A malformed `--set` is one error, in a diagnostic named `--set`, and is skipped.
+- **Provenance is by the files' spelling, then the type's.** Before a type's first `Get<T>`, `Provenance` and the start-up log read the files' merged trees as written. The first `Get<T>` re-records the type's fields from the upgraded trees with its description, so an upgrader's rename and a field's former name report under the current name. A nested struct's own path gives the highest layer that set a field inside it.
+- **The sibling files are found by name.** `.json5` is taken off the project file's name, so `game.project.json5` has `game.project.windows.json5` and `game.project.local.json5`. A missing project file still reads no other layer and logs no stack: the project holds nothing.
+- **Every build logs the stack.** No development or cooked switch exists yet (ADR-0085's cooking work), so the log is unconditional.
+- **`Entry(typeName)`** now gives every layer's entries merged as written, before any upgrade.
+- **The fixture stack** is `fixtures/project/stack.project.json5` with one identical file per platform, so the tests pass on each. The local file is written by the test.
