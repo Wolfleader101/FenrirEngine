@@ -8,9 +8,9 @@
 
 **Blocked by:** none.
 
-**Touches:** `packages/FenrirUI/` (`include/FenrirUI/UI.hpp` docs if needed, `api/FenrirUI.api.toml` or its scripting `.api.toml`, generated outputs, `Tests/`)
+**Touches:** `packages/FenrirUI/` (`include/FenrirUI/UI.hpp` docs if needed, `api/FenrirUI.api.toml` or its scripting `.api.toml`, generated outputs, `Tests/`). FenrirUI had no package selection of its own, so it gained `api/FenrirUI.api.toml` with a `[registration]`, and `UI::Install` registers FenrirUI's types first, as the other six packages' Installs do (ADR-0074).
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] `UISettings` is described in the `settings` role, and every generated output regenerates clean.
-- [ ] A tree setting each field fills a `UISettings` through `FromTree`.
+- [x] `UISettings` is described in the `settings` role, and every generated output regenerates clean.
+- [x] A tree setting each field fills a `UISettings` through `FromTree`.
