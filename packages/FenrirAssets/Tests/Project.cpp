@@ -675,3 +675,15 @@ TEST_CASE("A --set that is no Type.field=value is an error, and the others apply
     REQUIRE(assets.reloadInterval == 8);
     REQUIRE(project.Provenance("Fenrir::AssetsConfig", "reloadInterval") == Layer::CommandLine);
 }
+
+TEST_CASE("The logged stack writes a string's commas and brackets as they are", "[assets][project]")
+{
+    ProjectTest test;
+    test.CopyStack();
+    Fenrir::Project project = test.LoadStack({R"(Fenrir::ProjectConfig.name="a, [b]}")"});
+
+    REQUIRE(test.infos->size() == 1);
+    INFO(test.infos->front());
+    REQUIRE(CountContaining(*test.infos, R"(Fenrir::ProjectConfig.name = "a, [b]}" (command line))") == 1);
+    REQUIRE(project.Get<Fenrir::ProjectConfig>().name == "a, [b]}");
+}
