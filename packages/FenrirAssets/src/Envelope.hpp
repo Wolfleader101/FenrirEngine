@@ -32,6 +32,7 @@ namespace Fenrir
 
 namespace Fenrir::Detail
 {
+    struct AssetStoreState;
     struct DataValue;
 
     /** @brief One asset an envelope holds: its top level, or one of the sub-assets in its `sub`. */
@@ -275,6 +276,19 @@ namespace Fenrir::Detail
                                                                               const TypeDescription& type,
                                                                               const TypeRegistry& registry, void* value,
                                                                               ILogger& logger);
+
+    /** @brief What an import sidecar's path adds to its source's (ADR-0084): `wall.png.import.json5`. */
+    inline constexpr std::string_view SidecarSuffix = ".import.json5";
+
+    /**
+     * @brief Reads the import sidecar of the file at `assetPath`, `<assetPath>.import.json5`, through the store's
+     * asset source, into `value`, an instance of `type` holding its defaults (ADR-0084): through the app's registry,
+     * where the type's upgraders hang (ReadSettingsEnvelope). With no sidecar, `value` keeps its defaults and there are
+     * no diagnostics; one that cannot be read keeps them with one error. Each diagnostic is logged once.
+     */
+    [[nodiscard]] std::vector<Serialisation::Diagnostic> ReadImportSidecar(AssetStoreState& state,
+                                                                           std::string_view assetPath,
+                                                                           const TypeDescription& type, void* value);
 
     /**
      * @brief The version an entry of a map by type name (a scene's components and resources, a project's settings

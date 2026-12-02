@@ -1180,13 +1180,12 @@ namespace Fenrir::Render
         desc.format = TextureFormatOf(image);
         desc.width = image.width;
         desc.height = image.height;
-        desc.mipLevels = MipCount(image.width, image.height);
+        desc.mipLevels = MipLevelsOf(image);
         desc.usage = TextureUsage::Sampled | TextureUsage::CopyDestination;
         entry.texture = m_device.CreateTexture(desc, "Material image");
         entry.desc = desc;
 
-        WriteWithMips(m_device, entry.texture, 0, desc.mipLevels, image.pixels, image.width, image.height,
-                      CodecOf(image));
+        WriteImageLayer(m_device, entry.texture, 0, desc.mipLevels, image.pixels, image);
         ++m_stats.uploads;
     }
 

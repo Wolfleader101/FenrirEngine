@@ -213,6 +213,51 @@ namespace Fenrir::Generated::FenrirAssetsTypes
         .visit = &Fenrir_AssetsConfig_Visit,
     };
 
+    // Fenrir::ImportColourSpace
+    static_assert(sizeof(Fenrir::ImportColourSpace) == 1 && alignof(Fenrir::ImportColourSpace) == 1,
+                  "Fenrir::ImportColourSpace is not the layout FenrirAssets.api.json describes: regenerate the description, then this registration");
+    constexpr Fenrir::Enumerator Fenrir_ImportColourSpace_Enumerators[] = {
+        {.name = "FromUse", .value = 0, .doc = "By the file and its use: an HDR file is linear and any other sRGB, until a model's material first uses the image (ADR-0024)."},
+        {.name = "Srgb", .value = 1, .doc = "Encoded through the sRGB curve, whatever the file or its use."},
+        {.name = "Linear", .value = 2, .doc = "Stored as they are, whatever the file or its use."},
+    };
+    constexpr Fenrir::TypeDescription Fenrir_ImportColourSpace{
+        .name = "Fenrir::ImportColourSpace",
+        .package = "FenrirAssets",
+        .role = Fenrir::Role::Enum,
+        .size = sizeof(Fenrir::ImportColourSpace),
+        .alignment = alignof(Fenrir::ImportColourSpace),
+        .construct = &Fenrir::ConstructValue<Fenrir::ImportColourSpace>,
+        .destroy = &Fenrir::DestroyValue<Fenrir::ImportColourSpace>,
+        .doc = "The colour space an image file's import gives it.",
+        .enumerators = Fenrir_ImportColourSpace_Enumerators,
+        .underlying = Fenrir::Kind::U8,
+    };
+
+    // Fenrir::ImageImportOptions
+    constexpr Fenrir::FieldInfo Fenrir_ImageImportOptions_Fields[] = {
+        {.name = "colourSpace", .type = {.kind = Fenrir::Kind::Enum, .type = &Fenrir_ImportColourSpace}, .doc = "The colour space the image is marked with."},
+        {.name = "mipmaps", .type = {.kind = Fenrir::Kind::Bool}, .doc = "Whether the renderer makes the image's mip levels at upload; without them it uploads one level."},
+    };
+    void Fenrir_ImageImportOptions_Visit(void* instance, Fenrir::FieldVisitor& visitor)
+    {
+        auto& value = *static_cast<Fenrir::ImageImportOptions*>(instance);
+        visitor.Field(Fenrir_ImageImportOptions_Fields[0], Fenrir::ValueRef(&value.colourSpace, Fenrir_ImageImportOptions_Fields[0].type));
+        visitor.Field(Fenrir_ImageImportOptions_Fields[1], Fenrir::ValueRef(&value.mipmaps, Fenrir_ImageImportOptions_Fields[1].type));
+    }
+    constexpr Fenrir::TypeDescription Fenrir_ImageImportOptions{
+        .name = "Fenrir::ImageImportOptions",
+        .package = "FenrirAssets",
+        .role = Fenrir::Role::Settings,
+        .size = sizeof(Fenrir::ImageImportOptions),
+        .alignment = alignof(Fenrir::ImageImportOptions),
+        .construct = &Fenrir::ConstructValue<Fenrir::ImageImportOptions>,
+        .destroy = &Fenrir::DestroyValue<Fenrir::ImageImportOptions>,
+        .doc = "How an image file imports (ADR-0084): the options its sidecar, `<file>.import.json5` beside it, holds. The sidecar is the envelope of this type, with no identity (ADR-0076); nothing in it is required, and a missing one means these defaults, today's import. An image a model file embeds has no sidecar, and takes these defaults. Sampler defaults stay on the material.",
+        .fields = Fenrir_ImageImportOptions_Fields,
+        .visit = &Fenrir_ImageImportOptions_Visit,
+    };
+
     // Fenrir::ImportAxes
     static_assert(sizeof(Fenrir::ImportAxes) == 1 && alignof(Fenrir::ImportAxes) == 1,
                   "Fenrir::ImportAxes is not the layout FenrirAssets.api.json describes: regenerate the description, then this registration");
@@ -465,6 +510,16 @@ const Fenrir::TypeDescription& Fenrir::Describe<Fenrir::AssetsConfig>::Descripti
     return Fenrir::Generated::FenrirAssetsTypes::Fenrir_AssetsConfig;
 }
 
+const Fenrir::TypeDescription& Fenrir::Describe<Fenrir::ImportColourSpace>::Description() noexcept
+{
+    return Fenrir::Generated::FenrirAssetsTypes::Fenrir_ImportColourSpace;
+}
+
+const Fenrir::TypeDescription& Fenrir::Describe<Fenrir::ImageImportOptions>::Description() noexcept
+{
+    return Fenrir::Generated::FenrirAssetsTypes::Fenrir_ImageImportOptions;
+}
+
 const Fenrir::TypeDescription& Fenrir::Describe<Fenrir::ImportAxes>::Description() noexcept
 {
     return Fenrir::Generated::FenrirAssetsTypes::Fenrir_ImportAxes;
@@ -536,6 +591,10 @@ bool Fenrir::Generated::RegisterFenrirAssetsTypes(Fenrir::TypeRegistry& registry
         registered = registry.Register(FenrirAssetsTypes::Fenrir_AssetHandle_Fenrir_Skeleton) && registered;
     if (registry.Find(FenrirAssetsTypes::Fenrir_AssetsConfig.name) != &FenrirAssetsTypes::Fenrir_AssetsConfig)
         registered = registry.Register(FenrirAssetsTypes::Fenrir_AssetsConfig) && registered;
+    if (registry.Find(FenrirAssetsTypes::Fenrir_ImportColourSpace.name) != &FenrirAssetsTypes::Fenrir_ImportColourSpace)
+        registered = registry.Register(FenrirAssetsTypes::Fenrir_ImportColourSpace) && registered;
+    if (registry.Find(FenrirAssetsTypes::Fenrir_ImageImportOptions.name) != &FenrirAssetsTypes::Fenrir_ImageImportOptions)
+        registered = registry.Register(FenrirAssetsTypes::Fenrir_ImageImportOptions) && registered;
     if (registry.Find(FenrirAssetsTypes::Fenrir_ImportAxes.name) != &FenrirAssetsTypes::Fenrir_ImportAxes)
         registered = registry.Register(FenrirAssetsTypes::Fenrir_ImportAxes) && registered;
     if (registry.Find(FenrirAssetsTypes::Fenrir_LodSettings.name) != &FenrirAssetsTypes::Fenrir_LodSettings)

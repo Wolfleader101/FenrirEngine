@@ -44,6 +44,8 @@ namespace Fenrir::Generated::FenrirAssetsTypes
     extern const Fenrir::TypeDescription Fenrir_AssetHandle_Fenrir_Shader;
     extern const Fenrir::TypeDescription Fenrir_AssetHandle_Fenrir_Skeleton;
     extern const Fenrir::TypeDescription Fenrir_AssetsConfig;
+    extern const Fenrir::TypeDescription Fenrir_ImportColourSpace;
+    extern const Fenrir::TypeDescription Fenrir_ImageImportOptions;
     extern const Fenrir::TypeDescription Fenrir_ImportAxes;
     extern const Fenrir::TypeDescription Fenrir_LodSettings;
     extern const Fenrir::TypeDescription Fenrir_SamplerFilter;
@@ -130,6 +132,22 @@ struct Fenrir::Describe<Fenrir::AssetHandle<Fenrir::Skeleton>>
 /** @brief The description of Fenrir::AssetsConfig that RegisterFenrirAssetsTypes adds. */
 template <>
 struct Fenrir::Describe<Fenrir::AssetsConfig>
+{
+    static constexpr Fenrir::Role role = Fenrir::Role::Settings;
+    static const Fenrir::TypeDescription& Description() noexcept;
+};
+
+/** @brief The description of Fenrir::ImportColourSpace that RegisterFenrirAssetsTypes adds. */
+template <>
+struct Fenrir::Describe<Fenrir::ImportColourSpace>
+{
+    static constexpr Fenrir::Role role = Fenrir::Role::Enum;
+    static const Fenrir::TypeDescription& Description() noexcept;
+};
+
+/** @brief The description of Fenrir::ImageImportOptions that RegisterFenrirAssetsTypes adds. */
+template <>
+struct Fenrir::Describe<Fenrir::ImageImportOptions>
 {
     static constexpr Fenrir::Role role = Fenrir::Role::Settings;
     static const Fenrir::TypeDescription& Description() noexcept;

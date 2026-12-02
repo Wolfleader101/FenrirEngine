@@ -534,6 +534,10 @@ namespace Fenrir
          * then the face's image path relative to the file (`+X right.png`), in any order, with `#` comment lines. Its
          * six faces must be square images of one size and format.
          *
+         * An image or cubemap file imports with the options (ImageImportOptions) of its sidecar, `<file>.import.json5`
+         * beside it, read as a model file's is (below): a colour space that overrides the file's, and whether the
+         * renderer makes its mips (ImageData::mipmaps). A cubemap's faces all take the `.cubemap` file's options.
+         *
          * A model loads from glTF, GLB, FBX or OBJ, and its meshes, materials and images load from the same file by
          * label (`scene.gltf#Mesh0`, see Model). Either way the whole file is imported once: the model and every
          * sub-asset are stored, all owned by `owner`, and a later load of any of them gives the same handle. Loading a

@@ -13,8 +13,8 @@
 
 **Touches:** `packages/FenrirAssets/` (`include/FenrirAssets/ImageData.hpp`, the options header, `src/Importers/ImageImporter.*`, `src/AssetStore.cpp`, `.api.toml` and generated outputs, `Tests/Images.cpp`), `packages/FenrirRenderer/src/` (`ImageUpload`), its tests
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] With a sidecar, a PNG is forced linear and an HDR forced sRGB.
-- [ ] `mipmaps: false` gives `ImageData::mipmaps` false, and `ImageUpload` uploads one level.
-- [ ] No sidecar gives today's colour spaces with mipmaps.
+- [x] With a sidecar, a PNG is forced linear and an HDR forced sRGB.
+- [x] `mipmaps: false` gives `ImageData::mipmaps` false, and `ImageUpload` uploads one level.
+- [x] No sidecar gives today's colour spaces with mipmaps.

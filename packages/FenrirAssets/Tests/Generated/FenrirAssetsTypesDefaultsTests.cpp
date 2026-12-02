@@ -24,6 +24,14 @@ TEST_CASE("Fenrir::AssetsConfig, default-constructed through its registration, h
     });
 }
 
+TEST_CASE("Fenrir::ImageImportOptions, default-constructed through its registration, has its description's defaults", "[types][defaults]")
+{
+    Fenrir::Testing::CheckDefaults(Fenrir::Describe<Fenrir::ImageImportOptions>::Description(), {
+        {"colourSpace", std::int64_t{0}},
+        {"mipmaps", true},
+    });
+}
+
 TEST_CASE("Fenrir::LodSettings, default-constructed through its registration, has its description's defaults", "[types][defaults]")
 {
     Fenrir::Testing::CheckDefaults(Fenrir::Describe<Fenrir::LodSettings>::Description(), {

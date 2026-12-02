@@ -94,6 +94,18 @@ TEST_CASE("A prepared Sky cubemap's cube texture is its own, with every mip leve
     REQUIRE(cube.desc.format == TextureFormat::Rgba8Srgb);
 }
 
+TEST_CASE("A prepared Sky cubemap with mipmaps off has one mip level, written on every face",
+          "[renderer][sky][sky-images]")
+{
+    Images sky;
+    Fenrir::ImageData image = Cubemap();
+    image.mipmaps = false;
+    sky.images->PrepareCubemap(First, 1, image);
+    const SkyCube cube = sky.images->Cube(First);
+    REQUIRE(cube.desc.mipLevels == 1);
+    REQUIRE(RendererProbe::WrittenMips(*sky.device, cube.texture) == std::vector<bool>{true});
+}
+
 TEST_CASE("A prepared panorama's cube texture is RGBA16F, with faces half as wide as the image is high",
           "[renderer][sky][sky-images]")
 {

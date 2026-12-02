@@ -13,6 +13,12 @@ namespace Fenrir::Render
     /** @brief How many mip levels a full chain for an image of `width` x `height` has, down to 1 x 1. */
     [[nodiscard]] std::uint32_t MipCount(std::uint32_t width, std::uint32_t height);
 
+    /**
+     * @brief How many mip levels an image's texture has: a full chain (MipCount) when its `mipmaps` asks for one, else
+     * the one level its pixels fill (ADR-0084: an image file's sidecar can turn mips off).
+     */
+    [[nodiscard]] std::uint32_t MipLevelsOf(const ImageData& image);
+
     /** @brief The device format an image is uploaded as: its own format, sRGB-decoded on sampling if it is sRGB. */
     [[nodiscard]] Graphics::TextureFormat TextureFormatOf(const ImageData& image);
 
@@ -37,4 +43,12 @@ namespace Fenrir::Render
     void WriteWithMips(Graphics::GraphicsDevice& device, Graphics::TextureHandle texture, std::uint32_t layer,
                        std::uint32_t mipLevels, std::span<const std::byte> pixels, std::uint32_t width,
                        std::uint32_t height, const TexelCodec& codec);
+
+    /**
+     * @brief Writes one layer of `texture` (a cube face, else 0) from `pixels`, one of `image`'s layers: with every mip
+     * level below it (WriteWithMips) when the texture has `mipLevels` above one, else as its one level, with no mips
+     * made.
+     */
+    void WriteImageLayer(Graphics::GraphicsDevice& device, Graphics::TextureHandle texture, std::uint32_t layer,
+                         std::uint32_t mipLevels, std::span<const std::byte> pixels, const ImageData& image);
 } // namespace Fenrir::Render
