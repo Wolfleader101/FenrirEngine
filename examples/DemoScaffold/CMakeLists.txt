@@ -24,7 +24,7 @@ target_compile_definitions(FenrirDemoScaffold PRIVATE FENRIR_DEMO_SOURCE_ASSETS=
 # its own, whose contract is the shared Fenrir.Demo assembly (Managed/Fenrir.Demo). FENRIR_DEMO_SCRIPTING tells the
 # scaffold's sources, and each app's, that scripting is there.
 if(FENRIR_ENABLE_SCRIPTING)
-    target_sources(FenrirDemoScaffold PRIVATE src/DemoScripting.hpp src/DemoScripting.cpp)
+    target_sources(FenrirDemoScaffold PRIVATE src/DemoScripting.hpp src/DemoScripting.cpp src/DemoExecutable.cpp)
     target_compile_definitions(FenrirDemoScaffold PUBLIC FENRIR_DEMO_SCRIPTING=1)
     # PUBLIC FenrirScripting: DemoConfig carries the app's own extensions.
     target_link_libraries(FenrirDemoScaffold PUBLIC FenrirScripting

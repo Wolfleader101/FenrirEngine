@@ -19,6 +19,8 @@
 #include "FenrirApp/App.hpp"
 #include "FenrirAssets/AssetStore.hpp"
 #include "FenrirAssets/Assets.hpp"
+#include "FenrirAssets/Generated/FenrirAssetsTypes.hpp"
+#include "FenrirAssets/Project.hpp"
 #include "FenrirDebugDraw/DebugDrawing.hpp"
 #include "FenrirDemoScaffold/DemoUI.hpp"
 #include "FenrirECS/DefaultComponents.hpp"
@@ -26,12 +28,16 @@
 #include "FenrirInput/Input.hpp"
 #include "FenrirLogger/ILogger.hpp"
 #include "FenrirRenderer/Components.hpp"
+#include "FenrirRenderer/Generated/FenrirRendererTypes.hpp"
 #include "FenrirScene/Scene.hpp"
+#include "FenrirUI/Generated/FenrirUITypes.hpp"
 #include "FenrirUI/UI.hpp"
+#include "FenrirWindow/Generated/FenrirWindowTypes.hpp"
 #include "FenrirWindow/Window.hpp"
 
 #ifdef FENRIR_DEMO_SCRIPTING
 #include "DemoScripting.hpp"
+#include "FenrirScripting/Generated/FenrirScriptingTypes.hpp"
 #include "FenrirScripting/Scripting.hpp"
 #endif
 
@@ -254,6 +260,46 @@ namespace FenrirDemo
         return options;
     }
 
+    DemoRunOptions DemoRunOptions::FromCommandLine(int argc, const char* const* argv,
+                                                   std::vector<std::string>* problems)
+    {
+        DemoRunOptions options = FromEnvironment(problems);
+        const auto problem = [problems](std::string text) {
+            if (problems != nullptr)
+            {
+                problems->push_back(std::move(text));
+            }
+        };
+
+        for (int i = 1; i < argc; ++i)
+        {
+            const std::string_view argument = argv[i];
+            const bool project = argument == "--project";
+            if (!project && argument != "--set")
+            {
+                problem(std::format("the argument '{}' is neither --project <path> nor --set Type.field=value; "
+                                    "ignored",
+                                    argument));
+                continue;
+            }
+            if (i + 1 >= argc)
+            {
+                problem(std::format("{} has no value after it; ignored", argument));
+                continue;
+            }
+            const std::string_view value = argv[++i];
+            if (project)
+            {
+                options.project = std::filesystem::path(std::u8string(value.begin(), value.end()));
+            }
+            else
+            {
+                options.overrides.emplace_back(value);
+            }
+        }
+        return options;
+    }
+
     namespace
     {
         // Gives the main window the RGBA8 image at `path` as its icon (DemoConfig::iconPath). The pixels are copied, so
@@ -278,6 +324,56 @@ namespace FenrirDemo
             }
             store.Unload(loaded.handle);
         }
+
+        /** @brief A logger that drops every line: the one an empty project is read through. */
+        class SilentLogger : public Fenrir::ILogger
+        {
+          public:
+            void AddLogger(std::shared_ptr<ILogger>) override
+            {
+            }
+            void RemoveLogger(std::shared_ptr<ILogger>) override
+            {
+            }
+
+          protected:
+            void LogImpl(std::string_view) override
+            {
+            }
+            void InfoImpl(std::string_view) override
+            {
+            }
+            void WarnImpl(std::string_view) override
+            {
+            }
+            void ErrorImpl(std::string_view) override
+            {
+            }
+            void FatalImpl(std::string_view) override
+            {
+            }
+        };
+
+        // The project `run.project` names, read with its overrides and logged through the app's logger; `missing` is
+        // set when the file could not be read. With no `--project`, an empty project, every Get giving its defaults:
+        // Project has no empty form, so it is a read of no file, through a logger that keeps that read's error quiet.
+        Fenrir::Project LoadProject(Fenrir::App& app, const DemoRunOptions& run, bool& missing)
+        {
+            if (run.project)
+            {
+                Fenrir::Project project = Fenrir::Project::Load(*run.project, run.overrides, *app.Logger());
+                missing = project.File().empty();
+                return project;
+            }
+            if (!run.overrides.empty())
+            {
+                app.Logger()->Warn("--set needs --project, as it sets the project's top layer; {} --set ignored",
+                                   run.overrides.size());
+            }
+            // Static, as the project must not outlive its logger.
+            static SilentLogger silent;
+            return Fenrir::Project::Load({}, {}, silent);
+        }
     } // namespace
 
     namespace Detail
@@ -288,6 +384,11 @@ namespace FenrirDemo
             DemoConfig config;
             DemoRunOptions run;
             std::shared_ptr<ErrorCounter> errors = std::make_shared<ErrorCounter>();
+            // The project the configs were filled from (`--project`), or an empty one. Before the packages, so it
+            // outlives the app's, which may hold its values.
+            std::optional<Fenrir::Project> project;
+            // Whether `--project` named a file that could not be read: Run returns 1.
+            bool projectMissing = false;
 
             // In install order, so they are destroyed in reverse: the renderer first, the window last.
             std::optional<Fenrir::Window> window;
@@ -926,7 +1027,7 @@ namespace FenrirDemo
 
     DemoScaffold DemoScaffold::Install(Fenrir::App& app, DemoConfig config)
     {
-        std::vector<std::string> problems;
+        std::vector<std::string> problems = std::move(config.runProblems);
         DemoRunOptions run = config.run ? *config.run : DemoRunOptions::FromEnvironment(&problems);
 
         auto state = std::make_shared<Detail::DemoState>();
@@ -938,43 +1039,69 @@ namespace FenrirDemo
         {
             app.AddResource<FreeFlyLook>();
         }
+        // Before the project loads, so an unreadable project file fails a smoke run too.
         app.Logger()->AddLogger(state->errors);
         for (const std::string& problem : problems)
         {
             app.Logger()->Warn("{}", problem);
         }
 
-        const bool smoke = run.smokeFrames.has_value();
-        if (run.backend != Fenrir::GraphicsBackend::Null)
-        {
-            Fenrir::WindowConfig window;
-            window.title = state->config.appName;
-            // A smoke run is a check, not a show: its window is never shown.
-            window.visible = !smoke;
-            // The demo UI kit turns text input on where it wants text, with its caret for the IME.
-            window.textInputByDefault = false;
-            state->window = Fenrir::Window::Install(app, window);
-        }
-        state->input = Fenrir::Input::Install(app);
-        state->assets = Fenrir::Assets::Install(app);
-        state->debugDrawing = Fenrir::DebugDrawing::Install(app);
-        if (state->window && state->window->IsValid() && !state->config.iconPath.empty())
-        {
-            SetWindowIcon(app, state->assets->Store(), state->config.iconPath);
-        }
+        // Every config below is the project's over the scaffold's own defaults; with no project, each Get gives its
+        // defaults. The project lives as long as the scaffold, for its logger and the app's packages.
+        state->project.emplace(LoadProject(app, run, state->projectMissing));
+        Fenrir::Project& project = *state->project;
 
-        Fenrir::RendererConfig renderer;
-        renderer.backend = run.backend;
-        renderer.msaa = state->config.msaa;
+        // The smoke-run switches apply over the project: FENRIR_DEMO_BACKEND, and a smoke run's checks.
+        const bool smoke = run.smokeFrames.has_value();
+        Fenrir::RendererConfig rendererDefaults;
+        rendererDefaults.msaa = state->config.msaa;
+        Fenrir::RendererConfig renderer = project.Get<Fenrir::RendererConfig>(rendererDefaults);
+        if (run.backend)
+        {
+            renderer.backend = *run.backend;
+        }
         if (smoke)
         {
             // GL debug errors fail a smoke run in every build, and it runs as fast as it can.
             renderer.debugValidation = true;
             renderer.vsync = Fenrir::Vsync::Off;
         }
+
+        if (renderer.backend != Fenrir::GraphicsBackend::Null)
+        {
+            Fenrir::WindowConfig windowDefaults;
+            windowDefaults.title = state->config.appName;
+            // The demo UI kit turns text input on where it wants text, with its caret for the IME.
+            windowDefaults.textInputByDefault = false;
+            Fenrir::WindowConfig window = project.Get<Fenrir::WindowConfig>(windowDefaults);
+            if (smoke)
+            {
+                // A smoke run is a check, not a show: its window is never shown.
+                window.visible = false;
+            }
+            state->window = Fenrir::Window::Install(app, window);
+        }
+        state->input = Fenrir::Input::Install(app);
+        state->assets = Fenrir::Assets::Install(app, project.Get<Fenrir::AssetsConfig>());
+        state->debugDrawing = Fenrir::DebugDrawing::Install(app);
+        if (state->window && state->window->IsValid() && !state->config.iconPath.empty())
+        {
+            SetWindowIcon(app, state->assets->Store(), state->config.iconPath);
+        }
+
         state->renderer = Fenrir::Renderer::Install(app, renderer);
+#ifdef FENRIR_DEMO_SCRIPTING
+        // Beside the executable, where fenrir_add_demo_app puts the scripts, not beside the asset root, which a
+        // project may move. One a project file sets is relative to that file.
+        Fenrir::ScriptingConfig scriptingDefaults;
+        if (!state->config.scriptAssembly.empty())
+        {
+            scriptingDefaults.scriptAssembly = Detail::ExecutableDirectory() / state->config.scriptAssembly;
+        }
+        Fenrir::ScriptingConfig scripting = project.Get<Fenrir::ScriptingConfig>(std::move(scriptingDefaults));
+#endif
         // FenrirUI for every demo app, and the kit over it, before the app's packages, whose roots may need it.
-        state->ui = Fenrir::UI::Install(app);
+        state->ui = Fenrir::UI::Install(app, Fenrir::UIConfig{project.Get<Fenrir::UISettings>()});
         if (state->ui->IsValid())
         {
             DemoUIConfig kit;
@@ -985,7 +1112,7 @@ namespace FenrirDemo
 #if defined(FENRIR_DEMO_SCRIPTING) && defined(FENRIR_DEMO_UI_SCRIPTING)
             // Scripting is installed below for an app with a script assembly, and with FenrirUI's scripting extension
             // a script can mount into a scene slot.
-            kit.scripting = !state->config.scriptAssembly.empty();
+            kit.scripting = !scripting.scriptAssembly.empty();
 #endif
             state->kit.emplace(app, std::move(kit));
             app.GetResource<DemoUI>().SetTitle(state->config.appName);
@@ -997,15 +1124,11 @@ namespace FenrirDemo
         }
         if (state->config.installPackages)
         {
-            state->appPackages = state->config.installPackages(app);
+            state->appPackages = state->config.installPackages(app, project);
         }
 #ifdef FENRIR_DEMO_SCRIPTING
-        if (!state->config.scriptAssembly.empty())
+        if (!scripting.scriptAssembly.empty())
         {
-            Fenrir::ScriptingConfig scripting;
-            // The asset store's root is the default, `assets` beside the executable, so its parent is the
-            // executable's directory, where fenrir_add_demo_app puts the scripts.
-            scripting.scriptAssembly = state->assets->Store().Root().parent_path() / state->config.scriptAssembly;
             // A smoke run is a check of the scripts as built, not an editing session.
             scripting.hotReload = !smoke;
             scripting.extensions = Detail::DemoScriptingExtensions();
@@ -1053,6 +1176,13 @@ namespace FenrirDemo
         Detail::DemoState& state = *m_state;
         Fenrir::App& app = *state.app;
         const bool smoke = state.Smoke();
+        if (state.projectMissing)
+        {
+            // Project::Load logged why.
+            app.Logger()->Error("The project file {} could not be read, so the app does not run",
+                                state.run.project->string());
+            return 1;
+        }
         if (!RendererStarted())
         {
             if (smoke)
