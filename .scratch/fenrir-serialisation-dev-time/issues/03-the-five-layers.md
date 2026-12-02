@@ -36,6 +36,6 @@
 - **Every build logs the stack.** No development or cooked switch exists yet (ADR-0085's cooking work), so the log is unconditional.
 - **`Entry(typeName)`** now gives every layer's entries merged as written, before any upgrade.
 - **The fixture stack** is `fixtures/project/stack.project.json5` with one identical file per platform, so the tests pass on each. The local file is written by the test.
-- **Open for the user, from review:** a missing step in one layer (a stale local file, say) keeps the caller's defaults for every layer of that type, as the spec reads ("it applies nothing for that type, and the type falls back to the caller's defaults"). Skipping only the stale layer is the other reading.
+- **A missing step in one layer drops every layer of that type** (the user, 2026-12-02). A stale local file, say, leaves the type at the caller's defaults, as the spec reads ("it applies nothing for that type, and the type falls back to the caller's defaults"), rather than skipping only that layer.
 - **Provenance names the layer whose entry names a field,** even when that layer's value failed to read and the value below was kept. The value's located error says so.
 - **The logged stack is as the files spell it:** a field set to its default value is still listed, and one under a former name is logged under that name, since `Load` knows no descriptions.
