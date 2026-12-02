@@ -291,7 +291,9 @@ def write_fbx():
 
 
 def write_skinned():
-    """Rig > Bone (a joint), Body (a skinned mesh, SkinnedBody) and Prop (a static mesh)."""
+    """Stage > Rig > Bone (a joint), Body (a skinned mesh, SkinnedBody) and Prop (a static mesh). Rig is the
+    skeleton's owner, and Stage a node above it an import option can name instead. Three clips: Raise moves Bone up,
+    Turn turns it a quarter about +Y, and Slide moves Stage, the root, along +X."""
     doc = {"asset": {"version": "2.0", "generator": "FenrirEngine make_fixtures.py"}}
     buf = Buffer(doc)
     body = {"attributes": {"POSITION": buf.floats(MARKER_POSITIONS, "VEC3"),
@@ -300,9 +302,17 @@ def write_skinned():
             "indices": buf.indices(MARKER_INDICES)}
     prop = {"attributes": {"POSITION": buf.floats(MARKER_POSITIONS, "VEC3")}, "indices": buf.indices(MARKER_INDICES)}
     doc["meshes"] = [{"name": "SkinnedBody", "primitives": [body]}, {"name": "Prop", "primitives": [prop]}]
-    doc["skins"] = [{"joints": [1]}]
-    doc["nodes"] = [{"name": "Rig", "children": [1, 2, 3]}, {"name": "Bone", "translation": [0, 1, 0]},
-                    {"name": "Body", "mesh": 0, "skin": 0}, {"name": "Prop", "mesh": 1}]
+    doc["skins"] = [{"joints": [2]}]
+    doc["nodes"] = [{"name": "Stage", "children": [1]}, {"name": "Rig", "children": [2, 3, 4]},
+                    {"name": "Bone", "translation": [0, 1, 0]}, {"name": "Body", "mesh": 0, "skin": 0},
+                    {"name": "Prop", "mesh": 1}]
+    raise_clip = {"name": "Raise", "samplers": [], "channels": []}
+    channel(doc, buf, raise_clip, 2, "translation", [0, 1], [(0, 1, 0), (0, 2, 0)])
+    turn = {"name": "Turn", "samplers": [], "channels": []}
+    channel(doc, buf, turn, 2, "rotation", [0, 1], [(0, 0, 0, 1), quat((0, 1, 0), 90)])
+    slide = {"name": "Slide", "samplers": [], "channels": []}
+    channel(doc, buf, slide, 0, "translation", [0, 1], [(0, 0, 0), (1, 0, 0)])
+    doc["animations"] = [raise_clip, turn, slide]
     doc["scenes"] = [{"nodes": [0]}]
     doc["scene"] = 0
     write_gltf("skinned.gltf", doc, buf)

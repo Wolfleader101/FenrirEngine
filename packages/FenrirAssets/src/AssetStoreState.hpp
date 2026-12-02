@@ -19,7 +19,9 @@
 
 #include "AssetSource.hpp"
 #include "FenrirAssets/AssetStore.hpp"
+#include "FenrirAssets/ImportOptions.hpp"
 #include "FenrirSerialisation/Bridge.hpp"
+#include "FenrirSerialisation/Diagnostic.hpp"
 #include "FenrirSerialisation/Value.hpp"
 #include "FenrirTypes/TypeDescription.hpp"
 
@@ -176,6 +178,15 @@ namespace Fenrir::Detail
     };
 
     /** @brief Every asset of one kind, and the loaded ones by path. */
+    /** @brief What a model file's sidecar gave its last import (ADR-0084). */
+    struct ModelSidecar
+    {
+        /** @brief The located diagnostics of its read, each logged once; the load is `Partial` when there are any. */
+        std::vector<Serialisation::Diagnostic> diagnostics;
+        /** @brief The kinds of sub-asset it kept, which name why a dropped kind's label does not load. */
+        ModelImportKeep keep;
+    };
+
     struct AssetTable
     {
         std::vector<AssetRecord> records;
@@ -207,6 +218,8 @@ namespace Fenrir::Detail
         std::unordered_map<std::string, Serialisation::Value> fileTrees;
         /** @brief By model file key, the units its last import left out, for the files that left any out. */
         std::unordered_map<std::string, std::vector<std::string>> modelFailures;
+        /** @brief By model file key, what its sidecar gave its last import. */
+        std::unordered_map<std::string, ModelSidecar> modelSidecars;
         /**
          * @brief Guards a data asset record's `logged` while TryGet notes a read as a type the record is not: TryGet is
          * a read, which may run alongside others.

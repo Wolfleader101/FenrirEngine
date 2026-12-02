@@ -237,6 +237,82 @@ namespace Fenrir::Detail
         return std::nullopt;
     }
 
+    std::vector<Ser::Diagnostic> ReadSettingsEnvelope(std::span<const std::byte> bytes, std::string_view path,
+                                                      const TypeDescription& type, const TypeRegistry& registry,
+                                                      void* value, ILogger& logger)
+    {
+        std::vector<Ser::Diagnostic> diagnostics;
+        Ser::ReadTreeResult read = Ser::ReadTree(bytes, path, logger);
+        Append(diagnostics, std::move(read.diagnostics));
+        if (!read.tree)
+        {
+            return diagnostics;
+        }
+        Ser::Value& root = *read.tree;
+        const auto refuse = [&](const Ser::Value* node, std::string message) {
+            Record(LocatedAt(Ser::DiagnosticSeverity::Error, path, node, root,
+                             std::format("{}; every option keeps its default", message)),
+                   logger, diagnostics);
+            return diagnostics;
+        };
+        if (root.Kind() != Ser::ValueKind::Object)
+        {
+            return refuse(&root, std::format("expected a `{}` envelope object, found {}", type.name, Found(&root)));
+        }
+        Ser::Object& envelope = root.AsObject();
+        const Ser::Value* format = envelope.Find("format");
+        if (std::optional<std::string> problem = FormatProblem(format))
+        {
+            return refuse(format, std::move(*problem));
+        }
+        const Ser::Value* named = envelope.Find("type");
+        const bool spelled = named != nullptr && named->Kind() == Ser::ValueKind::String &&
+                             (named->AsString() == type.name ||
+                              std::ranges::find(type.formerly, named->AsString()) != type.formerly.end());
+        if (!spelled)
+        {
+            return refuse(named, std::format("expected `type` \"{}\", found {}", type.name, Found(named)));
+        }
+        const Ser::Value* written = envelope.Find("version");
+        const std::optional<std::uint64_t> version =
+            written == nullptr ? std::optional<std::uint64_t>(1)
+                               : PositiveWhole(written, std::numeric_limits<std::uint32_t>::max());
+        if (!version)
+        {
+            return refuse(written, std::format("expected `version`, a whole number from 1, found {}", Found(written)));
+        }
+        if (const Ser::Value* sub = envelope.Find("sub"))
+        {
+            Record(LocatedAt(Ser::DiagnosticSeverity::Warning, path, sub, root,
+                             "a settings envelope has no `sub`; it is ignored"),
+                   logger, diagnostics);
+        }
+        Ser::Value* data = envelope.Find("data");
+        if (data == nullptr)
+        {
+            return diagnostics;
+        }
+        if (data->Kind() != Ser::ValueKind::Object)
+        {
+            return refuse(data,
+                          std::format("expected `data`, an object of `{}`'s fields, found {}", type.name, Found(data)));
+        }
+        Ser::UpgradeResult upgraded =
+            Ser::Upgrade(registry, type.name, static_cast<std::uint32_t>(*version), *data, path, logger);
+        Append(diagnostics, std::move(upgraded.diagnostics));
+        if (upgraded.status == Ser::UpgradeStatus::MissingStep)
+        {
+            return diagnostics;
+        }
+        if (upgraded.status == Ser::UpgradeStatus::UnknownType)
+        {
+            return refuse(named, std::format("`{}` is not in the type registry", type.name));
+        }
+        Ser::BridgeResult filled = Ser::FromTree(*data, type, registry, {}, value, path, logger);
+        Append(diagnostics, std::move(filled.diagnostics));
+        return diagnostics;
+    }
+
     EntryVersion TakeVersion(Ser::Value& entry)
     {
         if (entry.Kind() != Ser::ValueKind::Object)

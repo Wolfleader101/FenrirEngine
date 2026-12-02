@@ -55,6 +55,32 @@ TEST_CASE("Fenrir::MaterialTexture, default-constructed through its registration
     });
 }
 
+TEST_CASE("Fenrir::ModelImportKeep, default-constructed through its registration, has its description's defaults", "[types][defaults]")
+{
+    Fenrir::Testing::CheckDefaults(Fenrir::Describe<Fenrir::ModelImportKeep>::Description(), {
+        {"meshes", true},
+        {"materials", true},
+        {"images", true},
+        {"skins", true},
+        {"clips", true},
+    });
+}
+
+TEST_CASE("Fenrir::ModelImportOptions, default-constructed through its registration, has its description's defaults", "[types][defaults]")
+{
+    Fenrir::Testing::CheckDefaults(Fenrir::Describe<Fenrir::ModelImportOptions>::Description(), {
+        {"scale", 1.0},
+        {"axes", std::int64_t{0}},
+        {"keep.meshes", true},
+        {"keep.materials", true},
+        {"keep.images", true},
+        {"keep.skins", true},
+        {"keep.clips", true},
+        {"clips", Fenrir::Testing::Empty{}},
+        {"skeletonRoot", std::string("")},
+    });
+}
+
 TEST_CASE("Fenrir::ProjectConfig, default-constructed through its registration, has its description's defaults", "[types][defaults]")
 {
     Fenrir::Testing::CheckDefaults(Fenrir::Describe<Fenrir::ProjectConfig>::Description(), {
