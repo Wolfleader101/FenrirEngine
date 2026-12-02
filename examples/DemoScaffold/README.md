@@ -32,8 +32,9 @@ painter and UI scripting extensions among the packages' where they are built. An
 (a second `UI::Install` is refused): its roots go in the scaffold's.
 `DemoConfig::installPackages`, when set, runs after FenrirUI and the kit and before Scripting, for an app's own packages
 that need the scaffold's and must precede Scripting (AnimationDemo's FenrirSkeleton, whose pose stages a script's
-systems join as it loads, and UIDemo's roots); the scaffold keeps what it returns and destroys it after Scripting ends
-and before the kit and its own packages.
+systems join as it loads, and UIDemo's roots). It is handed the project, so it is also where an app fills its packages'
+configs from it (PhysicsDemo installs FenrirPhysics there for that alone). The scaffold keeps what it returns, which may
+be null, and destroys it after Scripting ends and before the kit and its own packages.
 `DemoConfig::msaa` sets the renderer's MSAA samples (`RendererConfig::msaa`; 1, off, by default).
 `DemoConfig::iconPath` names the window's icon, an RGBA8 PNG or JPEG under the asset root, which the scaffold loads
 through FenrirAssets and gives to `Window::SetIcon`; it is the shared `icons/fenrir.png` by default, and empty keeps
@@ -290,7 +291,7 @@ Environment variables, read when the scaffold is installed:
   and that scene is saved too. When the two saves' counts of entities and components differ, an error names the scene
   (`src/DemoRoundTrip.hpp`), so the smoke run fails. The scene's spawn functions stay code; the free-fly camera carries
   `Transient`, so no file holds it. The temporary files are removed afterwards.
-- `FENRIR_DEMO_BACKEND=null|opengl` picks the renderer's backend; `opengl` by default. `null` needs no window or GPU.
+- `FENRIR_DEMO_BACKEND=null|opengl` picks the renderer's backend; `opengl` by default, or the project's backend with `--project`. `null` needs no window or GPU.
 
 When the renderer cannot start (no OpenGL 4.6 core context), a smoke run exits with 4, which CTest reports as skipped.
 

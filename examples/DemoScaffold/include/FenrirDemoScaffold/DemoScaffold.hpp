@@ -126,8 +126,8 @@ namespace FenrirDemo
          */
         std::optional<std::uint32_t> smokeFrames;
         /**
-         * @brief FENRIR_DEMO_BACKEND=null|opengl, over the project's `Fenrir::RendererConfig.backend`. Empty keeps the
-         * project's, or OpenGL without one.
+         * @brief FENRIR_DEMO_BACKEND=null|opengl, over the project's `Fenrir::RendererConfig.backend`. Empty (unset, or
+         * neither value) keeps the project's, or OpenGL without one.
          */
         std::optional<Fenrir::GraphicsBackend> backend;
         /**
@@ -206,9 +206,10 @@ namespace FenrirDemo
          * FenrirAssets; a UI root needs FenrirUI) and must come before Scripting (a script's pose stage systems are
          * placed when it loads): run by Install after the renderer, FenrirUI and the demo UI kit, and before Scripting.
          * It is given the project, so it fills those packages' configs as the scaffold fills its own, through
-         * `project.Get<T>(defaults)`; with no `--project`, every Get gives its defaults. What it returns holds the
-         * packages' owners: the scaffold keeps it, and destroys it after Scripting ends and before its own packages.
-         * Empty, nothing runs.
+         * `project.Get<T>(defaults)`; with no `--project`, every Get gives its defaults. It is the one place an app
+         * reaches the project, so a package that needs nothing of the scaffold's may be installed here for its config
+         * alone. What it returns holds the packages' owners, or is null: the scaffold keeps it, and destroys it after
+         * Scripting ends and before its own packages. Empty, nothing runs.
          */
         std::function<std::shared_ptr<void>(Fenrir::App& app, Fenrir::Project& project)> installPackages;
 #ifdef FENRIR_DEMO_SCRIPTING

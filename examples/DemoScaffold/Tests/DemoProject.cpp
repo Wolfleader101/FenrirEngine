@@ -3,6 +3,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <cstdlib>
 #include <filesystem>
 #include <format>
 #include <fstream>
@@ -240,4 +241,24 @@ TEST_CASE("Without --project the scaffold runs on its code defaults", "[demo][pr
     REQUIRE(test.app.GetResource<Fenrir::AssetStore>().Root().filename() == "assets");
     INFO("an empty project logs no error");
     REQUIRE(test.logged->errors.empty());
+}
+
+TEST_CASE("FENRIR_DEMO_BACKEND=opengl is set explicitly, so it is over a project's backend too", "[demo][project]")
+{
+    const auto setBackend = [](const char* value) {
+#ifdef _WIN32
+        _putenv_s("FENRIR_DEMO_BACKEND", value);
+#else
+        setenv("FENRIR_DEMO_BACKEND", value, 1);
+#endif
+    };
+    setBackend("opengl");
+    const FenrirDemo::DemoRunOptions opengl = FenrirDemo::DemoRunOptions::FromEnvironment();
+    setBackend("");
+    const FenrirDemo::DemoRunOptions unset = FenrirDemo::DemoRunOptions::FromEnvironment();
+
+    INFO("opengl names the backend, so the project's is not used");
+    REQUIRE(opengl.backend == Fenrir::GraphicsBackend::OpenGL);
+    INFO("unset names none, leaving the project's");
+    REQUIRE_FALSE(unset.backend.has_value());
 }

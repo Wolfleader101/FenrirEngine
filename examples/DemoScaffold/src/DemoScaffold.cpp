@@ -102,6 +102,15 @@ namespace FenrirDemo
             std::atomic<std::size_t> m_errors{0};
         };
 
+        /** @brief Adds `text` to `problems`, when the caller asked for them. */
+        void AddProblem(std::vector<std::string>* problems, std::string text)
+        {
+            if (problems != nullptr)
+            {
+                problems->push_back(std::move(text));
+            }
+        }
+
         /** @brief The value of the environment variable `name`, or empty when it is unset or empty. */
         std::string Environment(const char* name)
         {
@@ -220,13 +229,6 @@ namespace FenrirDemo
     DemoRunOptions DemoRunOptions::FromEnvironment(std::vector<std::string>* problems)
     {
         DemoRunOptions options;
-        const auto problem = [problems](std::string text) {
-            if (problems != nullptr)
-            {
-                problems->push_back(std::move(text));
-            }
-        };
-
         if (std::string scene = Environment("FENRIR_DEMO_SCENE"); !scene.empty())
         {
             options.scene = std::move(scene);
@@ -241,7 +243,7 @@ namespace FenrirDemo
             const auto frames = digits ? static_cast<std::uint32_t>(std::stoul(smoke)) : 0u;
             if (frames == 0)
             {
-                problem("FENRIR_DEMO_SMOKE=" + smoke + " is not a positive number of frames; not a smoke run");
+                AddProblem(problems, "FENRIR_DEMO_SMOKE=" + smoke + " is not a positive number of frames; not a smoke run");
             }
             else
             {
@@ -249,13 +251,19 @@ namespace FenrirDemo
             }
         }
 
+        // Set either way, so an explicit `opengl` is over the project's backend too.
         if (const std::string backend = Environment("FENRIR_DEMO_BACKEND"); backend == "null")
         {
             options.backend = Fenrir::GraphicsBackend::Null;
         }
-        else if (!backend.empty() && backend != "opengl")
+        else if (backend == "opengl")
         {
-            problem("FENRIR_DEMO_BACKEND=" + backend + " is neither null nor opengl; using opengl");
+            options.backend = Fenrir::GraphicsBackend::OpenGL;
+        }
+        else if (!backend.empty())
+        {
+            AddProblem(problems, "FENRIR_DEMO_BACKEND=" + backend +
+                                     " is neither null nor opengl; ignored, so the project's backend or opengl");
         }
         return options;
     }
@@ -264,27 +272,20 @@ namespace FenrirDemo
                                                    std::vector<std::string>* problems)
     {
         DemoRunOptions options = FromEnvironment(problems);
-        const auto problem = [problems](std::string text) {
-            if (problems != nullptr)
-            {
-                problems->push_back(std::move(text));
-            }
-        };
-
         for (int i = 1; i < argc; ++i)
         {
             const std::string_view argument = argv[i];
             const bool project = argument == "--project";
             if (!project && argument != "--set")
             {
-                problem(std::format("the argument '{}' is neither --project <path> nor --set Type.field=value; "
+                AddProblem(problems, std::format("the argument '{}' is neither --project <path> nor --set Type.field=value; "
                                     "ignored",
                                     argument));
                 continue;
             }
             if (i + 1 >= argc)
             {
-                problem(std::format("{} has no value after it; ignored", argument));
+                AddProblem(problems, std::format("{} has no value after it; ignored", argument));
                 continue;
             }
             const std::string_view value = argv[++i];
@@ -354,16 +355,14 @@ namespace FenrirDemo
             }
         };
 
-        // The project `run.project` names, read with its overrides and logged through the app's logger; `missing` is
-        // set when the file could not be read. With no `--project`, an empty project, every Get giving its defaults:
-        // Project has no empty form, so it is a read of no file, through a logger that keeps that read's error quiet.
-        Fenrir::Project LoadProject(Fenrir::App& app, const DemoRunOptions& run, bool& missing)
+        // The project `run.project` names, read with its overrides and logged through the app's logger. With no
+        // `--project`, an empty project, every Get giving its defaults: Project has no empty form, so it is a read of no
+        // file, through a logger that keeps that read's error quiet.
+        Fenrir::Project LoadProject(Fenrir::App& app, const DemoRunOptions& run)
         {
             if (run.project)
             {
-                Fenrir::Project project = Fenrir::Project::Load(*run.project, run.overrides, *app.Logger());
-                missing = project.File().empty();
-                return project;
+                return Fenrir::Project::Load(*run.project, run.overrides, *app.Logger());
             }
             if (!run.overrides.empty())
             {
@@ -1048,8 +1047,9 @@ namespace FenrirDemo
 
         // Every config below is the project's over the scaffold's own defaults; with no project, each Get gives its
         // defaults. The project lives as long as the scaffold, for its logger and the app's packages.
-        state->project.emplace(LoadProject(app, run, state->projectMissing));
+        state->project.emplace(LoadProject(app, run));
         Fenrir::Project& project = *state->project;
+        state->projectMissing = run.project.has_value() && project.File().empty();
 
         // The smoke-run switches apply over the project: FENRIR_DEMO_BACKEND, and a smoke run's checks.
         const bool smoke = run.smokeFrames.has_value();
