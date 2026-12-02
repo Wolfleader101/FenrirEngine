@@ -620,7 +620,8 @@ TEST_CASE("A broken layer file still applies what reads, and is named in its dia
     REQUIRE(CountContaining(*test.errors, "stack.project.local.json5:7:") == 1);
 }
 
-TEST_CASE("An older entry in a higher layer with no upgrader keeps the caller's defaults", "[assets][project]")
+TEST_CASE("An older entry in a higher layer with no upgrader is skipped, and the layers below it apply",
+          "[assets][project]")
 {
     ProjectTest test;
     test.CopyStack();
@@ -636,11 +637,13 @@ TEST_CASE("An older entry in a higher layer with no upgrader keeps the caller's 
     defaults.shadowResolution = 64;
     const GraphicsSettings graphics = project.Get<GraphicsSettings>(defaults);
 
-    INFO("no layer applies, not even the project file's");
-    REQUIRE(graphics.shadowResolution == 64);
-    REQUIRE(graphics.bloom);
-    REQUIRE(project.Provenance("AssetsTest::GraphicsSettings", "shadowResolution") == Layer::Default);
-    INFO("one error, the missing step's, in the local file");
+    INFO("the stale local file is skipped; the project and platform files still apply");
+    REQUIRE(graphics.shadowResolution == 4096);
+    REQUIRE_FALSE(graphics.bloom);
+    REQUIRE_THAT(graphics.grading.strength, WithinAbs(0.75, 1e-6));
+    REQUIRE(project.Provenance("AssetsTest::GraphicsSettings", "shadowResolution") == Layer::Platform);
+    REQUIRE(project.Provenance("AssetsTest::GraphicsSettings", "bloom") == Layer::Project);
+    INFO("one error, the missing step's, naming the local file");
     REQUIRE(test.errors->size() == 1);
     REQUIRE(CountContaining(*test.errors, "stack.project.local.json5") == 1);
 }
