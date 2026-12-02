@@ -177,7 +177,6 @@ namespace Fenrir::Detail
         std::deque<std::pair<std::uint32_t, ImageRegion>> imageUpdates;
     };
 
-    /** @brief Every asset of one kind, and the loaded ones by path. */
     /** @brief What a model file's sidecar gave its last import (ADR-0084). */
     struct ModelSidecar
     {
@@ -187,6 +186,7 @@ namespace Fenrir::Detail
         ModelImportKeep keep;
     };
 
+    /** @brief Every asset of one kind, and the loaded ones by path. */
     struct AssetTable
     {
         std::vector<AssetRecord> records;

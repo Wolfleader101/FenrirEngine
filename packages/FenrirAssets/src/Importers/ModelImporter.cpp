@@ -162,9 +162,11 @@ namespace Fenrir::Detail
             }
         }
 
-        void KeepClips(ModelImport& model, const std::vector<std::string>& names)
+        void KeepClips(ModelImport& model, const ModelImportOptions& options)
         {
-            if (names.empty())
+            const std::vector<std::string>& names = options.clips;
+            // With every clip dropped, the list names nothing to keep.
+            if (names.empty() || !options.keep.clips)
             {
                 return;
             }
@@ -246,7 +248,7 @@ namespace Fenrir::Detail
     void ApplyOptions(ModelImport& model, const ModelImportOptions& options)
     {
         DropKinds(model, options.keep);
-        KeepClips(model, options.clips);
+        KeepClips(model, options);
         MoveRoots(model, options);
         FindSkeletonRoot(model, options.skeletonRoot);
     }

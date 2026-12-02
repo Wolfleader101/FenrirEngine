@@ -191,16 +191,20 @@ namespace Fenrir::Detail
      * and skins resolved into skeletons (ResolveSkinning). The private model importer seam (ADR-0021, ADR-0031): cgltf
      * reads glTF and GLB, ufbx reads FBX and OBJ, and nothing outside FenrirAssets's sources sees either.
      */
-    [[nodiscard]] ModelImport ImportModel(const std::filesystem::path& file, const ModelImportOptions& options = {});
+    [[nodiscard]] ModelImport ImportModel(const std::filesystem::path& file, const ModelImportOptions& options);
 
     /**
      * @brief Applies `options` (ADR-0084) to what a backend read, before ResolveSkinning:
      * - each kind `options.keep` drops is emptied: meshes taken off their nodes; materials left for the store to put
      *   `builtin:white` in place of; images taken off the materials, leaving their shaders' defaults; skins and the
      *   format's bone marks, so no skeleton is made and a skinned mesh is rigid; clips;
-     * - `options.clips`, when not empty, keeps only the clips it names, warning of a name no clip has;
+     * - `options.clips`, when not empty and clips are kept, keeps only the clips it names, warning of a name no clip
+     *   has;
      * - `options.scale`, and the turn from `options.axes` to +Y in place of the one from `model.up`, are multiplied
-     *   into the root nodes and the clip keys on them, so the model, its skeletons and its clips move together;
+     *   into the root nodes and the clip keys on them, so the model, its skeletons and its clips move together. The
+     *   backend's own turn is undone as the shortest arc from `model.up` to +Y, which ufbx's turn for an FBX file is
+     *   for the usual right-handed headers; a header whose front axis makes ufbx turn otherwise is off by a turn
+     *   about +Y;
      * - `options.skeletonRoot` is found by name into `model.skeletonRoot`, warning when no node, or more than one, has
      *   it.
      */

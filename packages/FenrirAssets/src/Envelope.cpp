@@ -10,6 +10,7 @@
 #include <limits>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -174,10 +175,11 @@ namespace Fenrir::Detail
 
     namespace
     {
-        // Why `root` is no envelope of the unregistered layout `typeName` (`what`, as a diagnostic names it) at a
-        // version from 1 up to `version`: its `format`, `type` and layout `version` checked in turn. None when it is.
-        std::optional<EnvelopeProblem> CheckLayoutHeader(const Ser::Value& root, std::string_view what,
-                                                         std::string_view typeName, std::uint32_t version)
+        // Why `root` is no envelope of `typeName` or one of its `formerly` names (`what`, as a diagnostic names the
+        // envelope): an object, its `format` and its `type` checked in turn. None when it is.
+        std::optional<EnvelopeProblem> CheckEnvelopeHeader(const Ser::Value& root, std::string_view what,
+                                                           std::string_view typeName,
+                                                           std::span<const std::string_view> formerly = {})
         {
             if (root.Kind() != Ser::ValueKind::Object)
             {
@@ -191,11 +193,24 @@ namespace Fenrir::Detail
                 return EnvelopeProblem{format, std::move(*problem)};
             }
             const Ser::Value* type = envelope.Find("type");
-            if (type == nullptr || type->Kind() != Ser::ValueKind::String || type->AsString() != typeName)
+            if (type == nullptr || type->Kind() != Ser::ValueKind::String ||
+                (type->AsString() != typeName && std::ranges::find(formerly, type->AsString()) == formerly.end()))
             {
                 return EnvelopeProblem{type, std::format("expected `type` \"{}\", found {}", typeName, Found(type))};
             }
-            const Ser::Value* written = envelope.Find("version");
+            return std::nullopt;
+        }
+
+        // Why `root` is no envelope of the unregistered layout `typeName` (`what`, as a diagnostic names it) at a
+        // version from 1 up to `version`: its header (CheckEnvelopeHeader), then its layout `version`. None when it is.
+        std::optional<EnvelopeProblem> CheckLayoutHeader(const Ser::Value& root, std::string_view what,
+                                                         std::string_view typeName, std::uint32_t version)
+        {
+            if (std::optional<EnvelopeProblem> problem = CheckEnvelopeHeader(root, what, typeName))
+            {
+                return problem;
+            }
+            const Ser::Value* written = root.AsObject().Find("version");
             if (PositiveWhole(written, version) == std::nullopt)
             {
                 return EnvelopeProblem{written, std::format("expected `version`, the {} layout's, from 1 up to {}, "
@@ -255,24 +270,13 @@ namespace Fenrir::Detail
                    logger, diagnostics);
             return diagnostics;
         };
-        if (root.Kind() != Ser::ValueKind::Object)
+        if (std::optional<EnvelopeProblem> problem =
+                CheckEnvelopeHeader(root, std::format("`{}`", type.name), type.name, type.formerly))
         {
-            return refuse(&root, std::format("expected a `{}` envelope object, found {}", type.name, Found(&root)));
+            return refuse(problem->node, std::move(problem->message));
         }
         Ser::Object& envelope = root.AsObject();
-        const Ser::Value* format = envelope.Find("format");
-        if (std::optional<std::string> problem = FormatProblem(format))
-        {
-            return refuse(format, std::move(*problem));
-        }
         const Ser::Value* named = envelope.Find("type");
-        const bool spelled = named != nullptr && named->Kind() == Ser::ValueKind::String &&
-                             (named->AsString() == type.name ||
-                              std::ranges::find(type.formerly, named->AsString()) != type.formerly.end());
-        if (!spelled)
-        {
-            return refuse(named, std::format("expected `type` \"{}\", found {}", type.name, Found(named)));
-        }
         const Ser::Value* written = envelope.Find("version");
         const std::optional<std::uint64_t> version =
             written == nullptr ? std::optional<std::uint64_t>(1)
