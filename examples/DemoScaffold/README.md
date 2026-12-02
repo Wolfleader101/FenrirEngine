@@ -250,6 +250,30 @@ type: the scaffold feeds it. The scaffold adds it as the `DemoUI` app resource o
 
 Every other key is the scene's.
 
+## The project file and the command line
+
+A demo's `main(argc, argv)` passes `DemoRunOptions::FromCommandLine(argc, argv, &config.runProblems)` as
+`DemoConfig::run`: the smoke-run switches below, then the command line over them.
+
+- `--project <path>` names a project file, `<name>.project.json5` (ADR-0084, `FenrirAssets/Project.hpp`).
+  `DemoScaffold::Install` loads it once, with its platform and local files, and fills `Fenrir::WindowConfig`,
+  `RendererConfig`, `AssetsConfig`, `ScriptingConfig` and `UISettings` from it over the scaffold's own defaults. It
+  hands the same `Fenrir::Project&` to `DemoConfig::installPackages`, so an app fills its own packages' configs the
+  same way (`project.Get<Fenrir::PhysicsConfig>()` in PhysicsDemo, `AnimationConfig` in AnimationDemo). A file that
+  cannot be read is an error, and `Run()` returns 1 without running.
+- `--set Type.field=value`, which repeats, is the project's top layer: `--set Fenrir::ProjectConfig.name=Trial`. It
+  needs `--project`; without one it is logged and ignored.
+- Any other argument is logged once as a warning, and ignored.
+
+Without `--project`, every config is the scaffold's code default, as before. The `FENRIR_DEMO_*` switches apply over the
+project: `FENRIR_DEMO_BACKEND` over its renderer backend, and a smoke run still hides the window, turns vsync off and
+validation on. `DemoConfig::scriptAssembly` resolves beside the executable, so a project that moves the asset root does
+not move the scripts; a `scriptAssembly` a project file sets is relative to that file.
+
+```sh
+./RendererDemo.exe --project RendererDemo.project.json5 --set Fenrir::AssetsConfig.root=../my-assets
+```
+
 ## Smoke runs
 
 Environment variables, read when the scaffold is installed:

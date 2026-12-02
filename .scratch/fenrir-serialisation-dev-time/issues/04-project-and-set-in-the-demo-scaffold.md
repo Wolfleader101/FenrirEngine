@@ -21,9 +21,9 @@
 
 **Touches:** `examples/DemoScaffold/` (`src/`, its headers, `Tests/`), each demo's `src/main.cpp`, PhysicsDemo's and AnimationDemo's install code
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Each switch, repeats and an unknown argument parse as specified.
-- [ ] A demo with no `--project` runs exactly as before. One with `--project` takes its configs from the file and `--set`.
-- [ ] PhysicsDemo's `PhysicsConfig` comes from the project through `installPackages`.
-- [ ] The script assembly is found beside the executable when the project moves the asset root.
+- [x] Each switch, repeats and an unknown argument parse as specified.
+- [x] A demo with no `--project` runs exactly as before. One with `--project` takes its configs from the file and `--set`.
+- [x] PhysicsDemo's `PhysicsConfig` comes from the project through `installPackages`.
+- [x] The script assembly is found beside the executable when the project moves the asset root.
