@@ -963,7 +963,7 @@ The directory relative asset paths resolve against, set in `AssetsConfig`; by de
 *Avoid:* content directory, mount, virtual file system.
 
 **Project file**
-`<name>.project.json5` at the project root: each package's Install config by canonical type name, layered over code defaults by a platform file, a per-developer local file and the command line, read before any package is installed. Not an asset: no handle, no hot reload (ADR-0084).
+`<name>.project.json5` at the project root: each package's Install config by canonical type name, layered over code defaults by a platform file, a per-developer local file and the command line, read before any package is installed. Each field's *layer* (`Project::Layer`) is the one that set it, which `Project::Provenance` names. Not an asset: no handle, no hot reload (ADR-0084).
 *Avoid:* .feproj, project settings asset, ini, config file (informal).
 
 **Import sidecar**

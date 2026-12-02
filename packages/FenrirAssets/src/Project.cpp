@@ -77,9 +77,24 @@ namespace Fenrir
         }
 
         // `parent` and `name` joined as a field path, `parent.name`; `name` alone when `parent` is empty.
-        std::string Joined(std::string_view parent, std::string_view name)
+        std::string FieldPath(std::string_view parent, std::string_view name)
         {
             return parent.empty() ? std::string(name) : std::format("{}.{}", parent, name);
+        }
+
+        // The first field of `layers` inside the struct at `path`, and the end of them: those whose path starts
+        // `path.`.
+        std::pair<FieldLayers::const_iterator, FieldLayers::const_iterator> Inside(const FieldLayers& layers,
+                                                                                   std::string_view path)
+        {
+            const std::string inside = std::format("{}.", path);
+            const auto first = layers.lower_bound(inside);
+            auto last = first;
+            while (last != layers.end() && last->first.starts_with(inside))
+            {
+                ++last;
+            }
+            return {first, last};
         }
 
         // Forgets every field at `path` or inside it: a layer setting `path` whole replaced what lower layers set
@@ -87,12 +102,30 @@ namespace Fenrir
         void ForgetInside(FieldLayers& layers, const std::string& path)
         {
             layers.erase(path);
-            const std::string inside = path + ".";
-            auto it = layers.lower_bound(inside);
-            while (it != layers.end() && it->first.starts_with(inside))
+            const auto [first, last] = Inside(layers, path);
+            layers.erase(first, last);
+        }
+
+        // Records `layer` as the setter of the field at `path`, whole: what lower layers set inside it is replaced.
+        void SetWhole(FieldLayers& layers, const std::string& path, Layer layer)
+        {
+            ForgetInside(layers, path);
+            layers[path] = layer;
+        }
+
+        // The object at `key` in `object`, added empty when there is none and made empty when it is no object.
+        Ser::Object& ObjectAt(Ser::Object& object, const std::string& key)
+        {
+            Ser::Value* found = object.Find(key);
+            if (found == nullptr)
             {
-                it = layers.erase(it);
+                return object.Add(key, Ser::Object{}).value.AsObject();
             }
+            if (found->Kind() != Ser::ValueKind::Object)
+            {
+                *found = Ser::Object{};
+            }
+            return found->AsObject();
         }
 
         // Records `layer` as the setter of `path`, a field holding `node`: each of its fields when `node` is an object,
@@ -101,30 +134,29 @@ namespace Fenrir
         {
             if (node.Kind() != Ser::ValueKind::Object)
             {
-                ForgetInside(layers, path);
-                layers[path] = layer;
+                SetWhole(layers, path, layer);
                 return;
             }
             for (const Ser::Member& member : node.AsObject().members)
             {
-                RecordSet(layers, Joined(path, member.key), member.value, layer);
+                RecordSet(layers, FieldPath(path, member.key), member.value, layer);
             }
         }
 
         // Merges `above`, a layer's entry or an object inside it, over `below`, field by field as the files spell them:
         // an object over an object merges, and anything else replaces what is below. Records each field `above` set in
         // `layers`, under `prefix`; an entry's own `version` is merged but is no field.
-        void MergeRaw(Ser::Object& below, const Ser::Object& above, Layer layer, std::string_view prefix,
-                      FieldLayers& layers)
+        void MergeAsWritten(Ser::Object& below, const Ser::Object& above, Layer layer, std::string_view prefix,
+                            FieldLayers& layers)
         {
             for (const Ser::Member& member : above.members)
             {
-                const std::string path = Joined(prefix, member.key);
+                const std::string path = FieldPath(prefix, member.key);
                 Ser::Value* existing = below.Find(member.key);
                 if (existing != nullptr && existing->Kind() == Ser::ValueKind::Object &&
                     member.value.Kind() == Ser::ValueKind::Object)
                 {
-                    MergeRaw(existing->AsObject(), member.value.AsObject(), layer, path, layers);
+                    MergeAsWritten(existing->AsObject(), member.value.AsObject(), layer, path, layers);
                     continue;
                 }
                 if (existing != nullptr)
@@ -142,47 +174,44 @@ namespace Fenrir
             }
         }
 
-        // `node` as the start-up log shows it: its JSON5 on one line.
+        // `node` as the start-up log shows it: its JSON5 on one line, each scalar as WriteText writes it and each key
+        // quoted.
         std::string OneLine(const Ser::Value& node)
         {
-            const std::string text = Ser::WriteText(node);
-            std::string line;
-            line.reserve(text.size());
-            bool space = false;
-            for (std::size_t i = 0; i < text.size(); ++i)
+            if (node.Kind() == Ser::ValueKind::Object || node.Kind() == Ser::ValueKind::Array)
             {
-                if (text[i] == '\n')
-                {
-                    // A line break and the next line's indent become one space, or nothing after an opening bracket.
-                    while (i + 1 < text.size() && text[i + 1] == ' ')
+                const bool object = node.Kind() == Ser::ValueKind::Object;
+                std::string line(1, object ? '{' : '[');
+                const auto add = [&line](std::string text) {
+                    if (line.size() > 1)
                     {
-                        ++i;
+                        line += ", ";
                     }
-                    space = true;
-                    continue;
-                }
-                if (space)
+                    line += text;
+                };
+                if (object)
                 {
-                    if (!line.empty() && line.back() != '{' && line.back() != '[' && text[i] != '}' && text[i] != ']')
+                    for (const Ser::Member& member : node.AsObject().members)
                     {
-                        line.push_back(' ');
+                        add(std::format("{}: {}", OneLine(Ser::Value(member.key)), OneLine(member.value)));
                     }
-                    space = false;
                 }
-                line.push_back(text[i]);
+                else
+                {
+                    for (const Ser::Element& element : node.AsArray().elements)
+                    {
+                        add(OneLine(element.value));
+                    }
+                }
+                line.push_back(object ? '}' : ']');
+                return line;
             }
-            // A block's trailing comma before its closing bracket reads oddly on one line.
-            std::string tidy;
-            tidy.reserve(line.size());
-            for (std::size_t i = 0; i < line.size(); ++i)
+            std::string text = Ser::WriteText(node);
+            while (!text.empty() && text.back() == '\n')
             {
-                if (line[i] == ',' && i + 1 < line.size() && (line[i + 1] == '}' || line[i + 1] == ']'))
-                {
-                    continue;
-                }
-                tidy.push_back(line[i]);
+                text.pop_back();
             }
-            return tidy;
+            return text;
         }
 
         // Appends a line to `log` for each field set under `node` at `path`, the merged tree's, with its value and the
@@ -194,7 +223,7 @@ namespace Fenrir
             {
                 for (const Ser::Member& member : node.AsObject().members)
                 {
-                    LogFields(log, type, Joined(path, member.key), member.value, layers);
+                    LogFields(log, type, FieldPath(path, member.key), member.value, layers);
                 }
                 return;
             }
@@ -253,15 +282,14 @@ namespace Fenrir
                 {
                     return;
                 }
-                std::string path = Joined(m_prefix, field.name);
+                std::string path = FieldPath(m_prefix, field.name);
                 if (MergesByField(value) && node->Kind() == Ser::ValueKind::Object)
                 {
                     ProvenanceRecorder inner(node->AsObject(), m_layer, std::move(path), m_layers);
                     value.Visit(inner);
                     return;
                 }
-                ForgetInside(m_layers, path);
-                m_layers[path] = m_layer;
+                SetWhole(m_layers, path, m_layer);
             }
 
           private:
@@ -357,7 +385,7 @@ namespace Fenrir
 
         // What a `--set` gives, `Type.field.path=value`: the type, the field's path and the value; or why it gives
         // none.
-        struct Override
+        struct CommandLineSet
         {
             std::string type;
             std::vector<std::string> fields;
@@ -512,7 +540,7 @@ namespace Fenrir
         }
 
         // One `--set`, `Type.field.path=value`, read; none when it is no such thing, with one error.
-        std::optional<Override> ReadOverride(std::string_view text)
+        std::optional<CommandLineSet> ReadSet(std::string_view text)
         {
             const std::size_t equals = text.find('=');
             const std::string_view target = text.substr(0, equals);
@@ -528,7 +556,7 @@ namespace Fenrir
             {
                 return refuse();
             }
-            Override read{.type = std::string(target.substr(0, dot))};
+            CommandLineSet read{.type = std::string(target.substr(0, dot))};
             std::string_view rest = target.substr(dot + 1);
             while (true)
             {
@@ -585,36 +613,23 @@ namespace Fenrir
             added.overrides = overrides.size();
             for (const std::string& text : overrides)
             {
-                std::optional<Override> read = ReadOverride(text);
+                std::optional<CommandLineSet> read = ReadSet(text);
                 if (!read)
                 {
                     continue;
                 }
-                Ser::Value* node = added.data.Find(read->type);
-                if (node == nullptr)
-                {
-                    node = &added.data.Add(read->type, Ser::Object{}).value;
-                }
+                Ser::Object* object = &ObjectAt(added.data, read->type);
                 for (std::size_t i = 0; i + 1 < read->fields.size(); ++i)
                 {
-                    Ser::Value* inner = node->AsObject().Find(read->fields[i]);
-                    if (inner == nullptr)
-                    {
-                        inner = &node->AsObject().Add(read->fields[i], Ser::Object{}).value;
-                    }
-                    else if (inner->Kind() != Ser::ValueKind::Object)
-                    {
-                        *inner = Ser::Object{};
-                    }
-                    node = inner;
+                    object = &ObjectAt(*object, read->fields[i]);
                 }
-                if (Ser::Value* existing = node->AsObject().Find(read->fields.back()))
+                if (Ser::Value* existing = object->Find(read->fields.back()))
                 {
                     *existing = std::move(read->value);
                 }
                 else
                 {
-                    node->AsObject().Add(read->fields.back(), std::move(read->value));
+                    object->Add(read->fields.back(), std::move(read->value));
                 }
             }
         }
@@ -627,12 +642,7 @@ namespace Fenrir
                 for (const Ser::Member& entry : layer.data.members)
                 {
                     FieldLayers& fields = provenance[entry.key];
-                    Ser::Value* below = merged.Find(entry.key);
-                    if (below == nullptr)
-                    {
-                        below = &merged.Add(entry.key, Ser::Object{}).value;
-                    }
-                    MergeRaw(below->AsObject(), entry.value.AsObject(), layer.layer, {}, fields);
+                    MergeAsWritten(ObjectAt(merged, entry.key), entry.value.AsObject(), layer.layer, {}, fields);
                 }
             }
         }
@@ -877,9 +887,9 @@ namespace Fenrir
             return exact->second;
         }
         // A nested struct's path: the highest layer that set a field inside it.
-        const std::string inside = std::format("{}.", fieldPath);
         Layer highest = Layer::Default;
-        for (auto it = fields.lower_bound(inside); it != fields.end() && it->first.starts_with(inside); ++it)
+        const auto [first, last] = Inside(fields, fieldPath);
+        for (auto it = first; it != last; ++it)
         {
             highest = std::max(highest, it->second);
         }

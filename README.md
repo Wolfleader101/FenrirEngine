@@ -128,6 +128,8 @@ A platform or local file that is missing is skipped. A relative path resolves ag
 set it, and a `--set` path against the working directory. At start-up the project logs the stack once: each layer's
 file, found or absent, and each field set, with its value and the layer that set it.
 
+### Generated artefacts
+
 Described packages commit three generated artefacts, which the ordinary build never regenerates:
 
 - an **API description** (`packages/<Package>/api/<Package>.api.json`, ADR-0042), generated from the package's headers by
