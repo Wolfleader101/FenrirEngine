@@ -2,9 +2,11 @@
 // a changed one in place under the handles it already gave, bumping revisions and listing each swap in Reloaded(). A
 // broken edit keeps the old value and says why once; a deleted file keeps its data with one warning. Every test runs
 // on a temporary asset root of its own, with both reload intervals at zero, and rewrites files between RunFrame calls.
+// An imported model or image's import sidecar is watched beside it: a change to it reimports the file it configures.
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <filesystem>
@@ -16,6 +18,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include "AssetsProbe.hpp"
 #include "DataAssetsTest.hpp"
 #include "FenrirAssets/ShaderContainer.hpp"
 
@@ -791,4 +794,202 @@ TEST_CASE("A broken rewrite of a shader container keeps its data and says why on
     INFO("one error over five frames names the file and keeps what it loaded");
     REQUIRE(CountContaining(*test.errors, "Could not reload shader 'shaders/strength.fshader'") == 1);
     REQUIRE(test.errors->size() == 1);
+}
+
+// Import sidecars (ADR-0084): each imported model and image file's sidecar is watched beside it, whether or not it is
+// there, and a change to it reimports the file it configures. Each rewrite changes the sidecar's size, since the watch
+// can miss a same-size rewrite within one tick of the file clock.
+
+namespace
+{
+    constexpr std::string_view SidecarModelPath = "models/scene.glb";
+    constexpr std::string_view ModelSidecarPath = "models/scene.glb.import.json5";
+    constexpr std::string_view ImageSidecarPath = "images/icon.png.import.json5";
+
+    // An import sidecar's envelope (ADR-0084) of the options type `type`, holding `data`, its fields.
+    std::string SidecarText(std::string_view type, std::string_view data)
+    {
+        return std::format("{{\n  format: 1,\n  type: \"{}\",\n  version: 1,\n  data: {},\n}}\n", type, data);
+    }
+
+    std::string ModelSidecar(std::string_view data)
+    {
+        return SidecarText("Fenrir::ModelImportOptions", data);
+    }
+
+    std::string ImageSidecar(std::string_view data)
+    {
+        return SidecarText("Fenrir::ImageImportOptions", data);
+    }
+
+    bool Near(const Fenrir::Math::Vec3& a, const Fenrir::Math::Vec3& b)
+    {
+        return std::abs(a.x - b.x) < 1e-4f && std::abs(a.y - b.y) < 1e-4f && std::abs(a.z - b.z) < 1e-4f;
+    }
+
+    // The position of scene.glb's root node, named Root: (1, 2, 3) as the file holds it.
+    Fenrir::Math::Vec3 RootPosition(DataApp& test, Fenrir::AssetHandle<Fenrir::Model> model)
+    {
+        const Fenrir::Model* held = test.store.TryGet(model);
+        REQUIRE(held != nullptr);
+        const auto root = std::ranges::find(held->nodes, std::string("Root"), &Fenrir::ModelNode::name);
+        REQUIRE(root != held->nodes.end());
+        return root->rest.pos;
+    }
+
+    // Loads scene.glb, copied to the root, for the app, and runs a frame so the watch has looked at it once.
+    Fenrir::AssetHandle<Fenrir::Model> LoadSidecarModel(DataApp& test)
+    {
+        const Fenrir::LoadResult<Fenrir::Model> loaded =
+            test.store.Load<Fenrir::Model>(SidecarModelPath, Fenrir::AssetOwner::App());
+        INFO("the copied scene.glb loads");
+        REQUIRE(loaded.Ok());
+        RunFrames(test, 1);
+        return loaded.handle;
+    }
+} // namespace
+
+TEST_CASE("A sidecar written beside a loaded model reimports it with the new scale within two frames",
+          "[assets][models][reload][import-options]")
+{
+    TempRoot root;
+    root.Copy(Fixtures() / "models/scene.glb", SidecarModelPath);
+    DataApp test(Watching(root));
+    const Fenrir::AssetHandle<Fenrir::Model> model = LoadSidecarModel(test);
+    INFO("with no sidecar, the root sits where the file puts it");
+    REQUIRE(Near(RootPosition(test, model), {1.0f, 2.0f, 3.0f}));
+    const std::uint32_t revision = test.store.Revision(model);
+
+    root.Write(ModelSidecarPath, ModelSidecar("{ scale: 0.5 }"));
+    RunFrames(test, 2);
+
+    INFO("the model's handle reads the root at half the distance, a revision on");
+    REQUIRE(Near(RootPosition(test, model), {0.5f, 1.0f, 1.5f}));
+    REQUIRE(test.store.Revision(model) == revision + 1);
+    INFO("Reloaded() names the model once, by its own asset path, never the sidecar's");
+    REQUIRE(TimesReloaded(test, model) == 1);
+    REQUIRE(std::ranges::count(test.store.Reloaded(), std::string(ModelSidecarPath), &Fenrir::ReloadedAsset::path) ==
+            0);
+    REQUIRE(test.errors->empty());
+    REQUIRE(test.warnings->empty());
+}
+
+TEST_CASE("Editing an image's sidecar to mipmaps false reimports the image", "[assets][images][reload][import-options]")
+{
+    TempRoot root;
+    root.Copy(Fixtures() / "fourbytwo.png", ImagePath);
+    root.Write(ImageSidecarPath, ImageSidecar("{}"));
+    DataApp test(Watching(root));
+    const Fenrir::LoadResult<Fenrir::Image> loaded =
+        test.store.Load<Fenrir::Image>(ImagePath, Fenrir::AssetOwner::App());
+    INFO("the image loads with mipmaps, its sidecar holding no options");
+    REQUIRE(loaded.Status() == Fenrir::LoadStatus::Succeeded);
+    REQUIRE(test.store.TryGet(loaded.handle)->mipmaps);
+    RunFrames(test, 1);
+    const std::uint32_t revision = test.store.Revision(loaded.handle);
+
+    root.Write(ImageSidecarPath, ImageSidecar("{ mipmaps: false }"));
+    RunFrames(test, 2);
+
+    INFO("the same handle reads the image without mipmaps, a revision on, and Reloaded() names it once");
+    REQUIRE_FALSE(test.store.TryGet(loaded.handle)->mipmaps);
+    REQUIRE(test.store.Revision(loaded.handle) == revision + 1);
+    REQUIRE(test.store.Reloaded().size() == 1);
+    REQUIRE(TimesReloaded(test, loaded.handle) == 1);
+    REQUIRE(test.store.Reloaded().front().path == ImagePath);
+    REQUIRE(test.errors->empty());
+}
+
+TEST_CASE("Deleting a sidecar reimports with the default options, with no warning",
+          "[assets][models][reload][import-options]")
+{
+    TempRoot root;
+    root.Copy(Fixtures() / "models/scene.glb", SidecarModelPath);
+    root.Write(ModelSidecarPath, ModelSidecar("{ scale: 0.5 }"));
+    DataApp test(Watching(root));
+    const Fenrir::AssetHandle<Fenrir::Model> model = LoadSidecarModel(test);
+    INFO("the sidecar's scale halves the root's position");
+    REQUIRE(Near(RootPosition(test, model), {0.5f, 1.0f, 1.5f}));
+    const std::uint32_t revision = test.store.Revision(model);
+
+    fs::remove(root.Path() / ModelSidecarPath);
+    RunFrames(test, 1);
+
+    INFO("a deletion has nothing to settle, so the next frame reimports the model at scale 1, a revision on, listed "
+         "once in Reloaded()");
+    REQUIRE(Near(RootPosition(test, model), {1.0f, 2.0f, 3.0f}));
+    REQUIRE(test.store.Revision(model) == revision + 1);
+    REQUIRE(TimesReloaded(test, model) == 1);
+    INFO("a sidecar's going is a change, not a deleted file to warn about");
+    REQUIRE(test.warnings->empty());
+    REQUIRE(test.errors->empty());
+
+    RunFrames(test, 3);
+    INFO("and it reimports once");
+    REQUIRE(test.store.Revision(model) == revision + 1);
+}
+
+TEST_CASE("A broken sidecar edit reimports with what read, and says why once",
+          "[assets][models][reload][import-options]")
+{
+    TempRoot root;
+    root.Copy(Fixtures() / "models/scene.glb", SidecarModelPath);
+    DataApp test(Watching(root));
+    const Fenrir::AssetHandle<Fenrir::Model> model = LoadSidecarModel(test);
+    REQUIRE_FALSE(test.store.TryGet(model)->images.empty());
+    const std::uint32_t revision = test.store.Revision(model);
+
+    // `scale` does not read; `keep` does.
+    root.Write(ModelSidecarPath, ModelSidecar("{\n    scale: \"big\",\n    keep: { images: false },\n  }"));
+    RunFrames(test, 2);
+
+    INFO("the model reimports without its images, at the file's own scale, a revision on");
+    REQUIRE(test.store.TryGet(model)->images.empty());
+    REQUIRE(Near(RootPosition(test, model), {1.0f, 2.0f, 3.0f}));
+    REQUIRE(test.store.Revision(model) == revision + 1);
+    REQUIRE(TimesReloaded(test, model) == 1);
+    INFO("the sidecar's diagnostic is logged, naming the sidecar");
+    REQUIRE(CountContaining(*test.errors, "scene.glb.import.json5") >= 1);
+    const std::size_t logged = test.errors->size();
+
+    RunFrames(test, 3);
+    INFO("three frames more log nothing again, and reimport nothing");
+    REQUIRE(test.errors->size() == logged);
+    REQUIRE(test.store.Revision(model) == revision + 1);
+}
+
+TEST_CASE("Freeing a model or image file's last asset drops its sidecar's watch", "[assets][reload][import-options]")
+{
+    TempRoot root;
+    root.Copy(Fixtures() / "models/scene.glb", SidecarModelPath);
+    root.Copy(Fixtures() / "fourbytwo.png", ImagePath);
+    DataApp test(Watching(root));
+    Fenrir::Scene& level = test.app.CreateScene("Level");
+    REQUIRE(test.store.Load<Fenrir::Model>(SidecarModelPath, level).Ok());
+    REQUIRE(test.store.Load<Fenrir::Image>(ImagePath, level).Ok());
+    RunFrames(test, 1);
+
+    INFO("each file's sidecar is watched, though neither is there");
+    REQUIRE(Fenrir::AssetsProbe::WatchesSidecarOf(test.store, SidecarModelPath));
+    REQUIRE(Fenrir::AssetsProbe::WatchesSidecarOf(test.store, ImagePath));
+
+    // The scene owns the model, its sub-assets and the image, so all of them go with it.
+    test.app.DestroyScene("Level");
+
+    INFO("neither is watched once the store holds nothing from its file");
+    REQUIRE_FALSE(Fenrir::AssetsProbe::WatchesSidecarOf(test.store, SidecarModelPath));
+    REQUIRE_FALSE(Fenrir::AssetsProbe::WatchesSidecarOf(test.store, ImagePath));
+    root.Write(ModelSidecarPath, ModelSidecar("{ scale: 0.5 }"));
+    RunFrames(test, 2);
+    REQUIRE(test.store.Reloaded().empty());
+    REQUIRE(test.errors->empty());
+}
+
+TEST_CASE("With hotReload off, no sidecar is watched", "[assets][reload][import-options]")
+{
+    TempRoot root;
+    root.Copy(Fixtures() / "fourbytwo.png", ImagePath);
+    DataApp test(Watching(root, false));
+    REQUIRE(test.store.Load<Fenrir::Image>(ImagePath, Fenrir::AssetOwner::App()).Ok());
+    REQUIRE_FALSE(Fenrir::AssetsProbe::WatchesSidecarOf(test.store, ImagePath));
 }

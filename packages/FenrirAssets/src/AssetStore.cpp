@@ -846,9 +846,11 @@ namespace Fenrir
             return fail(LoadFailure::LabelNotFound,
                         "an image file has no sub-asset called '" + resolved.label + "', or any other");
         }
-        // Looked at before the read, so a write during it is a change the watcher sees.
+        // Looked at before the read, so a write during it is a change the watcher sees; an image's sidecar too.
         const std::optional<ReloadWatcher::Stamp> stamp =
             m_state->watcher ? Detail::StampOf(resolved.file) : std::nullopt;
+        const std::optional<ReloadWatcher::Stamp> sidecarStamp =
+            m_state->watcher ? Detail::StampOf(Detail::SidecarFileOf(resolved.key)) : std::nullopt;
         Detail::AssetBox data(nullptr, nullptr);
         Detail::ImportSidecar sidecar;
         if (std::string problem = ImportFileAsset(*m_state, kind, resolved.file, data, sidecar); !problem.empty())
@@ -866,6 +868,10 @@ namespace Fenrir
         {
             m_state->watcher->Track(resolved.key, RootRelative(m_state->root, resolved.file).value_or(resolved.key),
                                     kind, stamp, ReloadWatcher::Clock::now());
+            if (kind == Detail::AssetKind::Image)
+            {
+                m_state->watcher->TrackSidecar(resolved.key, kind, sidecarStamp, ReloadWatcher::Clock::now());
+            }
         }
         return slot;
     }
@@ -1522,6 +1528,9 @@ namespace Fenrir
         }
         const Detail::AssetSlot slot{found->second, table.records[found->second].generation};
         const std::string assetPath = Detail::PathOf(*m_state, kind, slot).value_or(fileKey);
+        // Looked at before the read, so a write during it is a change the sidecar's watch sees.
+        const std::optional<ReloadWatcher::Stamp> sidecarStamp =
+            kind == Detail::AssetKind::Image ? Detail::StampOf(Detail::SidecarFileOf(fileKey)) : std::nullopt;
         // Imported into its own box, so a failure leaves the asset as it was.
         Detail::AssetBox data(nullptr, nullptr);
         Detail::ImportSidecar sidecar;
@@ -1534,6 +1543,7 @@ namespace Fenrir
         if (kind == Detail::AssetKind::Image)
         {
             m_state->sidecars.insert_or_assign(fileKey, std::move(sidecar));
+            m_state->watcher->TrackSidecar(fileKey, kind, sidecarStamp, ReloadWatcher::Clock::now());
         }
         if (ReplaceSlot(kind, slot, std::move(data)))
         {

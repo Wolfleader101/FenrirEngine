@@ -288,6 +288,12 @@ namespace Fenrir::Detail
      */
     AssetSlot InsertAsset(AssetTable& table, AssetBox data, OwnerId owner, std::string key);
 
+    /**
+     * @brief Whether `state`'s watch keeps a watch on the import sidecar of the file `key` names; never with hot reload
+     * off. Declared here rather than beside AssetWatcher, whose header reaches FenrirCore, so AssetsProbe can ask.
+     */
+    [[nodiscard]] bool WatchesSidecarOf(const AssetStoreState& state, const std::string& key);
+
     /** @brief The prefix of a built-in asset's name, which is its key rather than a path. */
     inline constexpr std::string_view BuiltinPrefix = "builtin:";
 
