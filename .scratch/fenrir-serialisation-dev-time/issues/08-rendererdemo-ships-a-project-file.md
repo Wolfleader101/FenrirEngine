@@ -15,8 +15,8 @@
 
 **Touches:** `examples/RendererDemo/` (the project file), `examples/DemoScaffold/cmake/FenrirDemoApp.cmake`
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] RendererDemo's executable directory holds its project file after a build.
-- [ ] Its smoke runs load the project, and the logged stack shows the file's fields.
-- [ ] A demo without a project file still runs its smoke runs without `--project`.
+- [x] RendererDemo's executable directory holds its project file after a build.
+- [x] Its smoke runs load the project, and the logged stack shows the file's fields.
+- [x] A demo without a project file still runs its smoke runs without `--project`.

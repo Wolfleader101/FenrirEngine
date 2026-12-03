@@ -9,6 +9,15 @@ out/build/clang-x64-debug/examples/RendererDemo/RendererDemo.exe
 FENRIR_DEMO_SMOKE=60 FENRIR_DEMO_BACKEND=null out/build/clang-x64-debug/examples/RendererDemo/RendererDemo.exe
 ```
 
+`RendererDemo.project.json5` is its project file (ADR-0084): the project's name, the window's title and the renderer's
+4x MSAA. The build copies it beside the executable, and the smoke runs pass it as `--project`; run it the same way, with
+`--set` over it:
+
+```sh
+cd out/build/clang-x64-debug/examples/RendererDemo
+./RendererDemo.exe --project RendererDemo.project.json5 --set Fenrir::RendererConfig.msaa=1
+```
+
 ## Scenes
 
 | # | Scene | Shows | Keys |

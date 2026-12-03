@@ -3,9 +3,10 @@
 # Makes the demo app <name> (GLOSSARY.md: demo app): an executable from SOURCES linking FenrirDemoScaffold, with its
 # asset root, the folder `assets` beside the executable, holding the shared examples/assets, the demo UI kit's files
 # (examples/DemoScaffold/assets) and then each ASSETS directory (relative to the calling CMakeLists.txt), copied over it
-# after every build. With the tests on, it registers
+# after every build. An app's project file, `<name>.project.json5` beside its CMakeLists.txt (ADR-0084), is copied beside
+# the executable too, when the app has one. With the tests on, it registers
 # the app's smoke runs in CTest, one per backend: <name>-Smoke-null everywhere, and <name>-Smoke-opengl labelled gl,
-# reported skipped without an OpenGL 4.6 context.
+# reported skipped without an OpenGL 4.6 context. They pass `--project` with the copied file when there is one.
 #
 # SCRIPTS names the directory of the app's C# scripts project, `<name>.Scripts.csproj`. With scripting built
 # (FENRIR_ENABLE_SCRIPTING) it is built against the scripting SDK and the contracts (Fenrir.Input, Fenrir.Window,
@@ -65,6 +66,18 @@ function(fenrir_add_demo_app name)
         )
     endforeach()
 
+    # The project file beside the executable, where the smoke runs name it; its empty asset root is the `assets` beside it.
+    set(project_file "${CMAKE_CURRENT_SOURCE_DIR}/${name}.project.json5")
+    set(project_args "")
+    if(EXISTS "${project_file}")
+        add_custom_command(TARGET ${name} POST_BUILD
+            COMMAND "${CMAKE_COMMAND}" -E copy_if_different "${project_file}" "$<TARGET_FILE_DIR:${name}>"
+            COMMENT "Copying ${name}'s project file beside it"
+            VERBATIM
+        )
+        set(project_args --project "$<TARGET_FILE_DIR:${name}>/${name}.project.json5")
+    endif()
+
     if(demo_SCRIPTS AND FENRIR_ENABLE_SCRIPTING)
         fenrir_add_demo_scripts(${name} "${demo_SCRIPTS}")
     elseif(FENRIR_ENABLE_SCRIPTING)
@@ -75,14 +88,14 @@ function(fenrir_add_demo_app name)
 
     # Every scene, whatever FENRIR_DEMO_SCENE and FENRIR_DEMO_KEYS the shell has: empty is unset.
     if(FENRIR_BUILD_TESTS)
-        add_test(NAME ${name}-Smoke-null COMMAND ${name})
+        add_test(NAME ${name}-Smoke-null COMMAND ${name} ${project_args})
         set_tests_properties(${name}-Smoke-null PROPERTIES
             ENVIRONMENT "FENRIR_DEMO_SMOKE=${FENRIR_DEMO_SMOKE_FRAMES};FENRIR_DEMO_BACKEND=null;FENRIR_DEMO_SCENE=;FENRIR_DEMO_KEYS="
             TIMEOUT 300
             LABELS demo
         )
         # Skipped (exit code 4) without a display or an OpenGL 4.6 core context, as the renderer's GL tests are.
-        add_test(NAME ${name}-Smoke-opengl COMMAND ${name})
+        add_test(NAME ${name}-Smoke-opengl COMMAND ${name} ${project_args})
         set_tests_properties(${name}-Smoke-opengl PROPERTIES
             ENVIRONMENT "FENRIR_DEMO_SMOKE=${FENRIR_DEMO_SMOKE_FRAMES};FENRIR_DEMO_BACKEND=opengl;FENRIR_DEMO_SCENE=;FENRIR_DEMO_KEYS="
             SKIP_RETURN_CODE 4

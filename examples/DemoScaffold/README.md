@@ -266,6 +266,10 @@ A demo's `main(argc, argv)` passes `DemoRunOptions::FromCommandLine(argc, argv, 
   needs `--project`; without one it is logged and ignored.
 - Any other argument is logged once as a warning, and ignored.
 
+An app with a `<App>.project.json5` beside its `CMakeLists.txt` has it copied beside the executable after each build of
+it, as the assets are, and its smoke runs pass `--project` with the copy (RendererDemo's is the example). An app without
+one runs its smoke runs with no arguments.
+
 Without `--project`, every config is the scaffold's code default, as before. The `FENRIR_DEMO_*` switches apply over the
 project: `FENRIR_DEMO_BACKEND` over its renderer backend, and a smoke run still hides the window, turns vsync off and
 validation on. `DemoConfig::scriptAssembly` resolves beside the executable, so a project that moves the asset root does
