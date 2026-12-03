@@ -14,7 +14,8 @@ fenrir_add_demo_app(RendererDemo SOURCES src/main.cpp src/MeshesAndMaterials.cpp
 root, the `assets` folder beside the executable (FenrirAssets' default root), gets the shared `examples/assets/`, the
 demo UI kit's files (`examples/DemoScaffold/assets/`) and then each `ASSETS` directory copied in after every build, so an app's file replaces a shared one of the same name. With
 `FENRIR_BUILD_TESTS` on, it registers the app's smoke runs in CTest (below). `SCRIPTS <dir>` names the app's C# scripts
-project, `<dir>/<App>.Scripts.csproj` (see "C# scenes").
+project, `<dir>/<App>.Scripts.csproj` (see "C# scenes"). An app's project file, `<App>.project.json5`, is copied
+beside the executable when it has one (see "The project file and the command line").
 
 ```cpp
 Fenrir::App app(std::make_unique<Fenrir::ConsoleLogger>());
@@ -265,6 +266,10 @@ A demo's `main(argc, argv)` passes `DemoRunOptions::FromCommandLine(argc, argv, 
 - `--set Type.field=value`, which repeats, is the project's top layer: `--set Fenrir::ProjectConfig.name=Trial`. It
   needs `--project`; without one it is logged and ignored.
 - Any other argument is logged once as a warning, and ignored.
+
+An app with a `<App>.project.json5` beside its `CMakeLists.txt` has it copied beside the executable after each build of
+it, as the assets are, and its smoke runs pass `--project` with the copy (RendererDemo's is the example). An app without
+one runs its smoke runs with no arguments.
 
 Without `--project`, every config is the scaffold's code default, as before. The `FENRIR_DEMO_*` switches apply over the
 project: `FENRIR_DEMO_BACKEND` over its renderer backend, and a smoke run still hides the window, turns vsync off and
