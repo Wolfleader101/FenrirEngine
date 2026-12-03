@@ -113,8 +113,8 @@ namespace Fenrir
          * own version. Then:
          * - an unknown field warns and is dropped;
          * - a value that cannot be read keeps its default, with a located error;
-         * - an entry at an older version with no upgrader, in any layer, is one error, `MissingStep`, and `T` keeps
-         *   every default;
+         * - an entry at an older version with no upgrader is one error, `MissingStep`, naming its layer's file, and
+         *   that layer's entry is skipped: the layers below and above it still apply;
          * - a relative `path` a layer file sets resolves against that file's directory, and one a `--set` sets against
          *   the working directory when `Load` ran; an absolute one is kept as it is;
          * - for `AssetsConfig`, a `root` still empty is `assets/` beside the project file, when there is one.

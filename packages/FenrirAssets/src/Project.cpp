@@ -423,7 +423,7 @@ namespace Fenrir
         };
 
         // What a type's entries came to on its first `Get<T>`: each layer's tree at the type's version, bottom first,
-        // by its index in `layers`; none when the type keeps its defaults (no entry, or an upgrade that stopped short).
+        // by its index in `layers`; a layer with no entry, or whose upgrade stopped short, has none.
         struct Settled
         {
             std::vector<std::pair<std::size_t, Ser::Value>> trees;
@@ -732,9 +732,10 @@ namespace Fenrir
                 Ser::UpgradeResult upgraded =
                     Ser::Upgrade(registry, type.name, version.version, tree, layer.path, *logger);
                 Detail::Append(diagnostics, std::move(upgraded.diagnostics));
+                // A layer whose entry cannot reach the type's version is skipped; the layers around it still apply.
                 if (upgraded.status == Ser::UpgradeStatus::MissingStep)
                 {
-                    return {};
+                    continue;
                 }
                 settled.trees.emplace_back(index, std::move(tree));
             }
