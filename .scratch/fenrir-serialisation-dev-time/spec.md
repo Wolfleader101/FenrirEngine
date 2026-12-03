@@ -273,6 +273,7 @@ How the tickets stack:
 - **`UISettings`** (the user, 2026-12-01) is described as the seventh config, in ticket 01.
 - **Demo apps** (the user, 2026-12-01). The scaffold hands `Project&` to `installPackages`, so demos that install Physics or Animation fill those configs from the project too.
 - **The script assembly** (the user, 2026-12-01). It resolves by default against the executable's directory, not the asset root.
+- **`--set` without `--project`** (the user, 2026-12-03). It is logged and ignored: with no project file there is no project for it to sit on, so a demo with neither runs on its code defaults.
 - **The scaffold's smoke check.** It observes a field with no window (`AssetsConfig`'s root or `ProjectConfig.name`), since a null-backend run installs no window.
 - **The project envelope** has its own reader beside the scene envelope's. `Fenrir::Project` is unregistered, with a layout version constant.
 - **Sidecar watches.**
