@@ -24,7 +24,11 @@ namespace Fenrir
     // Only named here: FenrirUIScripting defines UI::ScriptingExtension().
     struct ScriptingExtension;
 
-    /** @brief The UI's switches for every root (ADR-0063: each technique is a switch). */
+    /**
+     * @brief The UI's switches for every root (ADR-0063: each technique is a switch), which UIConfig carries to
+     * UI::Install and a project file can set (ADR-0084).
+     * @version 1
+     */
     struct UISettings
     {
         /**
