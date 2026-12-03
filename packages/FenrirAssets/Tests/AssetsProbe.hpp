@@ -1,5 +1,6 @@
 #pragma once
 
+#include <filesystem>
 #include <memory>
 #include <string_view>
 #include <utility>
@@ -26,6 +27,16 @@ namespace Fenrir
         [[nodiscard]] static Serialisation::Resolvers WritingResolvers(const AssetStore& store)
         {
             return Detail::WritingResolvers(*store.m_state);
+        }
+
+        /**
+         * @brief Whether `store` watches the import sidecar of the file at the asset path `path` (ADR-0084), whether or
+         * not the sidecar is there.
+         */
+        [[nodiscard]] static bool WatchesSidecarOf(const AssetStore& store, std::string_view path)
+        {
+            const std::filesystem::path file = (store.m_state->root / Detail::Utf8Path(path)).lexically_normal();
+            return Detail::WatchesSidecarOf(*store.m_state, Detail::Utf8Text(file));
         }
 
         /**

@@ -644,8 +644,7 @@ namespace
     // A model sidecar's envelope (ADR-0084) holding `data`, the fields of ModelImportOptions.
     std::string Sidecar(std::string_view data)
     {
-        return std::format(
-            "{{\n  format: 1,\n  type: \"Fenrir::ModelImportOptions\",\n  version: 1,\n  data: {},\n}}\n", data);
+        return AssetsTest::SidecarEnvelope("Fenrir::ModelImportOptions", data);
     }
 
     // An asset root of the test's own holding copies of model fixtures, beside which a test writes sidecars.

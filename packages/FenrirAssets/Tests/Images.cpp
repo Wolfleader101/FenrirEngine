@@ -182,8 +182,7 @@ namespace
     // An image sidecar's envelope (ADR-0084) holding `data`, the fields of ImageImportOptions.
     std::string ImageSidecar(std::string_view data)
     {
-        return std::format(
-            "{{\n  format: 1,\n  type: \"Fenrir::ImageImportOptions\",\n  version: 1,\n  data: {},\n}}\n", data);
+        return AssetsTest::SidecarEnvelope("Fenrir::ImageImportOptions", data);
     }
 
     // An asset root of the test's own holding copies of image fixtures, beside which a test writes sidecars.

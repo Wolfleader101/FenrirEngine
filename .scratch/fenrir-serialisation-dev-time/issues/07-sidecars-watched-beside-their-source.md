@@ -15,9 +15,9 @@
 
 **Touches:** `packages/FenrirAssets/` (`src/AssetWatcher.*`, `src/AssetStore.cpp`, `src/ModelLoading.cpp`, `Tests/HotReload.cpp`)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] Over a `TempRoot` with both reload intervals at zero, writing a sidecar beside a loaded model reimports it within two frames. The new scale is on the root, and the handle is in `Reloaded()`.
-- [ ] Editing an image's sidecar to `mipmaps: false` reimports the image.
-- [ ] Deleting a sidecar reimports with defaults.
-- [ ] Unloading the source drops its sidecar watch.
+- [x] Over a `TempRoot` with both reload intervals at zero, writing a sidecar beside a loaded model reimports it within two frames. The new scale is on the root, and the handle is in `Reloaded()`.
+- [x] Editing an image's sidecar to `mipmaps: false` reimports the image.
+- [x] Deleting a sidecar reimports with defaults.
+- [x] Unloading the source drops its sidecar watch.
