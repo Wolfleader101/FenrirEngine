@@ -14,7 +14,8 @@ fenrir_add_demo_app(RendererDemo SOURCES src/main.cpp src/MeshesAndMaterials.cpp
 root, the `assets` folder beside the executable (FenrirAssets' default root), gets the shared `examples/assets/`, the
 demo UI kit's files (`examples/DemoScaffold/assets/`) and then each `ASSETS` directory copied in after every build, so an app's file replaces a shared one of the same name. With
 `FENRIR_BUILD_TESTS` on, it registers the app's smoke runs in CTest (below). `SCRIPTS <dir>` names the app's C# scripts
-project, `<dir>/<App>.Scripts.csproj` (see "C# scenes").
+project, `<dir>/<App>.Scripts.csproj` (see "C# scenes"). An app's project file, `<App>.project.json5`, is copied
+beside the executable when it has one (see "The project file and the command line").
 
 ```cpp
 Fenrir::App app(std::make_unique<Fenrir::ConsoleLogger>());

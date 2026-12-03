@@ -67,7 +67,8 @@ function(fenrir_add_demo_app name)
     endforeach()
 
     # The project file beside the executable, where the smoke runs name it; its empty asset root is the `assets` beside it.
-    set(project_file "${CMAKE_CURRENT_SOURCE_DIR}/${name}.project.json5")
+    set(project_file_name "${name}.project.json5")
+    set(project_file "${CMAKE_CURRENT_SOURCE_DIR}/${project_file_name}")
     set(project_args "")
     if(EXISTS "${project_file}")
         add_custom_command(TARGET ${name} POST_BUILD
@@ -75,7 +76,7 @@ function(fenrir_add_demo_app name)
             COMMENT "Copying ${name}'s project file beside it"
             VERBATIM
         )
-        set(project_args --project "$<TARGET_FILE_DIR:${name}>/${name}.project.json5")
+        set(project_args --project "$<TARGET_FILE_DIR:${name}>/${project_file_name}")
     endif()
 
     if(demo_SCRIPTS AND FENRIR_ENABLE_SCRIPTING)

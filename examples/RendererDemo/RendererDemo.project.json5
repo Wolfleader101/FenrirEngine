@@ -13,7 +13,7 @@
       title: "Fenrir RendererDemo",
     },
     "Fenrir::RendererConfig": {
-      // Every scene's edges are smoothed by 4x MSAA, resolved in each view's Output pass.
+      // The scaffold's own default too (main.cpp): a run without --project keeps 4x, so the project restates it.
       msaa: 4,
     },
   },
