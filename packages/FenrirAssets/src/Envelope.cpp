@@ -16,6 +16,7 @@
 #include <utility>
 #include <vector>
 
+#include "AssetSource.hpp"
 #include "AssetStoreState.hpp"
 #include "FenrirECS/DefaultComponents.hpp"
 #include "FenrirECS/SceneComponents.hpp"
@@ -315,6 +316,27 @@ namespace Fenrir::Detail
         Ser::BridgeResult filled = Ser::FromTree(*data, type, registry, {}, value, path, logger);
         Append(diagnostics, std::move(filled.diagnostics));
         return diagnostics;
+    }
+
+    std::vector<Ser::Diagnostic> ReadImportSidecar(AssetStoreState& state, std::string_view assetPath,
+                                                   const TypeDescription& type, void* value)
+    {
+        std::vector<Ser::Diagnostic> diagnostics;
+        const std::string sidecar = std::string(assetPath) + std::string(SidecarSuffix);
+        if (!state.source->Exists(sidecar))
+        {
+            return diagnostics;
+        }
+        const std::optional<std::vector<std::byte>> bytes = state.source->Read(sidecar);
+        if (!bytes)
+        {
+            Record({.severity = Ser::DiagnosticSeverity::Error,
+                    .path = sidecar,
+                    .message = "the file could not be read; every option keeps its default"},
+                   *state.logger, diagnostics);
+            return diagnostics;
+        }
+        return ReadSettingsEnvelope(*bytes, sidecar, type, *state.types, value, *state.logger);
     }
 
     EntryVersion TakeVersion(Ser::Value& entry)

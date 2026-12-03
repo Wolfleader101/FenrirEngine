@@ -222,6 +222,52 @@
       ]
     },
     {
+      "name": "Fenrir::ImportColourSpace",
+      "category": "enum",
+      "size": 1,
+      "alignment": 1,
+      "doc": "The colour space an image file's import gives it.",
+      "underlying": "u8",
+      "values": [
+        {
+          "name": "FromUse",
+          "value": 0,
+          "doc": "By the file and its use: an HDR file is linear and any other sRGB, until a model's material first uses the image (ADR-0024)."
+        },
+        {
+          "name": "Srgb",
+          "value": 1,
+          "doc": "Encoded through the sRGB curve, whatever the file or its use."
+        },
+        {
+          "name": "Linear",
+          "value": 2,
+          "doc": "Stored as they are, whatever the file or its use."
+        }
+      ]
+    },
+    {
+      "name": "Fenrir::ImageImportOptions",
+      "category": "struct",
+      "role": "settings",
+      "doc": "How an image file imports (ADR-0084): the options its sidecar, `<file>.import.json5` beside it, holds. The sidecar is the envelope of this type, with no identity (ADR-0076); nothing in it is required, and a missing one means these defaults, today's import. An image a model file embeds has no sidecar, and takes these defaults. Sampler defaults stay on the material.",
+      "fields": [
+        {
+          "name": "colourSpace",
+          "kind": "enum",
+          "type": "Fenrir::ImportColourSpace",
+          "default": "FromUse",
+          "doc": "The colour space the image is marked with."
+        },
+        {
+          "name": "mipmaps",
+          "kind": "bool",
+          "default": true,
+          "doc": "Whether the renderer makes the image's mip levels at upload; without them it uploads one level."
+        }
+      ]
+    },
+    {
       "name": "Fenrir::ImportAxes",
       "category": "enum",
       "size": 1,

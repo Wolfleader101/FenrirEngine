@@ -18,7 +18,9 @@ namespace Fenrir::Detail
      * The file is text, one face a line: the face's name (`+X`, `-X`, `+Y`, `-Y`, `+Z` or `-Z`), white space, and its
      * image's path relative to the file. Lines may come in any order; blank lines and lines starting with `#` are
      * skipped. Every face must be named once, and the faces must be square images of one size, format and colour
-     * space. Gives the importer's message naming the face or file at fault otherwise.
+     * space. Gives the importer's message naming the face or file at fault otherwise. Every face imports with
+     * `options`, the `.cubemap` file's own sidecar's.
      */
-    [[nodiscard]] ImageImport ImportCubemapFile(const std::filesystem::path& file, std::span<const std::byte> bytes);
+    [[nodiscard]] ImageImport ImportCubemapFile(const std::filesystem::path& file, std::span<const std::byte> bytes,
+                                                const ImageImportOptions& options);
 } // namespace Fenrir::Detail

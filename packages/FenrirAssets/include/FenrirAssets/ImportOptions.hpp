@@ -64,4 +64,34 @@ namespace Fenrir
          */
         std::string skeletonRoot;
     };
+
+    /** @brief The colour space an image file's import gives it. */
+    enum class ImportColourSpace : std::uint8_t
+    {
+        /**
+         * @brief By the file and its use: an HDR file is linear and any other sRGB, until a model's material first
+         * uses the image (ADR-0024).
+         */
+        FromUse,
+        /** @brief Encoded through the sRGB curve, whatever the file or its use. */
+        Srgb,
+        /** @brief Stored as they are, whatever the file or its use. */
+        Linear,
+    };
+
+    /**
+     * @brief How an image file imports (ADR-0084): the options its sidecar, `<file>.import.json5` beside it, holds. The
+     * sidecar is the envelope of this type, with no identity (ADR-0076); nothing in it is required, and a missing one
+     * means these defaults, today's import. An image a model file embeds has no sidecar, and takes these defaults.
+     * Sampler defaults stay on the material.
+     *
+     * @version 1
+     */
+    struct ImageImportOptions
+    {
+        /** @brief The colour space the image is marked with. */
+        ImportColourSpace colourSpace = ImportColourSpace::FromUse;
+        /** @brief Whether the renderer makes the image's mip levels at upload; without them it uploads one level. */
+        bool mipmaps = true;
+    };
 } // namespace Fenrir

@@ -78,17 +78,15 @@ namespace Fenrir::Render
         desc.format = TextureFormatOf(image);
         desc.width = image.width;
         desc.height = image.height;
-        desc.mipLevels = MipCount(image.width, image.height);
+        desc.mipLevels = MipLevelsOf(image);
         desc.usage = TextureUsage::Sampled | TextureUsage::CopyDestination;
         entry.texture = m_device.CreateTexture(desc, "Sky cubemap");
         entry.desc = desc;
-        const TexelCodec codec = CodecOf(image);
-        const std::size_t faceBytes = std::size_t{image.width} * image.height * codec.bytes;
+        const std::size_t faceBytes = std::size_t{image.width} * image.height * BytesPerPixel(image.format);
         for (std::uint32_t face = 0; face < 6; ++face)
         {
-            WriteWithMips(m_device, entry.texture, face, desc.mipLevels,
-                          std::span(image.pixels).subspan(face * faceBytes, faceBytes), image.width, image.height,
-                          codec);
+            WriteImageLayer(m_device, entry.texture, face, desc.mipLevels,
+                            std::span(image.pixels).subspan(face * faceBytes, faceBytes), image);
         }
     }
 
@@ -124,6 +122,8 @@ namespace Fenrir::Render
         PanoramaEntry& entry = m_panoramas[key];
         entry.revision = revision;
 
+        // The panorama's texture is only the cube's source, whose passes read the mip matching each level's texels,
+        // so it keeps its full chain whatever the image's `mipmaps`; the cube made from it has one too.
         TextureDesc source;
         source.format = TextureFormatOf(image);
         source.width = image.width;

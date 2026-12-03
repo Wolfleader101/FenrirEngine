@@ -80,31 +80,15 @@ namespace Fenrir
                                              std::vector<Serialisation::Diagnostic>& diagnostics)
         {
             ModelImportOptions options;
-            const std::string sidecar = assetPath + ".import.json5";
-            if (!state.source->Exists(sidecar))
-            {
-                return options;
-            }
-            ILogger& logger = *state.logger;
-            const std::optional<std::vector<std::byte>> bytes = state.source->Read(sidecar);
-            if (!bytes)
-            {
-                Detail::Record({.severity = Serialisation::DiagnosticSeverity::Error,
-                                .path = sidecar,
-                                .message = "the file could not be read; every option keeps its default"},
-                               logger, diagnostics);
-                return options;
-            }
-            // Read through the app's registry, where the upgraders of ModelImportOptions hang.
-            diagnostics = Detail::ReadSettingsEnvelope(*bytes, sidecar, Describe<ModelImportOptions>::Description(),
-                                                       *state.types, &options, logger);
+            diagnostics =
+                Detail::ReadImportSidecar(state, assetPath, Describe<ModelImportOptions>::Description(), &options);
             if (!(options.scale > 0.0f) || !std::isfinite(options.scale))
             {
                 Detail::Record({.severity = Serialisation::DiagnosticSeverity::Error,
-                                .path = sidecar,
+                                .path = assetPath + std::string(Detail::SidecarSuffix),
                                 .message = std::format("expected `scale`, a positive number, found {}; it is read as 1",
                                                        options.scale)},
-                               logger, diagnostics);
+                               *state.logger, diagnostics);
                 options.scale = 1.0f;
             }
             return options;
@@ -151,7 +135,7 @@ namespace Fenrir
         const std::optional<ReloadWatcher::Stamp> stamp = m_state->watcher ? Detail::StampOf(file) : std::nullopt;
         // The sidecar is read before the importer runs, which reads the model file itself by its path.
         const std::string assetPath = Detail::RootRelative(m_state->root, file).value_or(fileKey);
-        Detail::ModelSidecar sidecar;
+        Detail::ImportSidecar sidecar;
         const ModelImportOptions options = ReadImportOptions(*m_state, assetPath, sidecar.diagnostics);
         sidecar.keep = options.keep;
         // Imported whole before anything is stored, so a file that does not import leaves the store as it was.
@@ -220,7 +204,8 @@ namespace Fenrir
             }
             if (problem.empty())
             {
-                Detail::ImageImport decoded = Detail::ImportImage(source.bytes);
+                // An image a model file embeds or names has no sidecar of its own, and takes the defaults (ADR-0084).
+                Detail::ImageImport decoded = Detail::ImportImage(source.bytes, {});
                 Detail::AssetWarnings imageWarnings;
                 if (decoded.image && Detail::PrepareAsset(*decoded.image, imageWarnings).empty())
                 {
@@ -426,7 +411,7 @@ namespace Fenrir
         {
             m_state->modelFailures.insert_or_assign(fileKey, std::move(imported.failures));
         }
-        m_state->modelSidecars.insert_or_assign(fileKey, std::move(sidecar));
+        m_state->sidecars.insert_or_assign(fileKey, std::move(sidecar));
 
         Detail::AssetBox data(new Model(std::move(model)), &Detail::DestroyAssetData<Model>);
         Detail::AssetTable& models = m_state->tables[static_cast<std::size_t>(Detail::AssetKind::Model)];
