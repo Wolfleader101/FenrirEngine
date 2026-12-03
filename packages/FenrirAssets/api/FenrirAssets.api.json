@@ -222,6 +222,31 @@
       ]
     },
     {
+      "name": "Fenrir::ImportAxes",
+      "category": "enum",
+      "size": 1,
+      "alignment": 1,
+      "doc": "The up axis a model file's data is in, for when its header is absent (OBJ has none) or wrong.",
+      "underlying": "u8",
+      "values": [
+        {
+          "name": "FromFile",
+          "value": 0,
+          "doc": "As the file says: an FBX file's header; +Y for glTF, which is always Y-up, and for OBJ."
+        },
+        {
+          "name": "YUp",
+          "value": 1,
+          "doc": "+Y is up."
+        },
+        {
+          "name": "ZUp",
+          "value": 2,
+          "doc": "+Z is up, as Blender and most CAD tools write."
+        }
+      ]
+    },
+    {
       "name": "Fenrir::LodSettings",
       "category": "struct",
       "role": "shared-struct",
@@ -367,6 +392,92 @@
           "kind": "struct",
           "type": "Fenrir::SamplerDescription",
           "default": {}
+        }
+      ]
+    },
+    {
+      "name": "Fenrir::ModelImportKeep",
+      "category": "struct",
+      "role": "nested",
+      "size": 5,
+      "alignment": 1,
+      "doc": "Which kinds of sub-asset a model file's import keeps. A kind dropped leaves its labels unloaded.",
+      "fields": [
+        {
+          "name": "meshes",
+          "offset": 0,
+          "kind": "bool",
+          "default": true,
+          "doc": "The meshes (`#Mesh0`...). Dropped, the model's nodes hold no meshes."
+        },
+        {
+          "name": "materials",
+          "offset": 1,
+          "kind": "bool",
+          "default": true,
+          "doc": "The materials (`#Material0`...). Dropped, every mesh draws with the store's `builtin:white`."
+        },
+        {
+          "name": "images",
+          "offset": 2,
+          "kind": "bool",
+          "default": true,
+          "doc": "The images (`#Image0`...). Dropped, each material's textures are left to its shader's defaults (white, black or a flat normal)."
+        },
+        {
+          "name": "skins",
+          "offset": 3,
+          "kind": "bool",
+          "default": true,
+          "doc": "The skins, and the skeletons they and the file's marked bones make (`#Skeleton0`...). Dropped, a skinned mesh imports rigid under its node, with its vertices as the file has them."
+        },
+        {
+          "name": "clips",
+          "offset": 4,
+          "kind": "bool",
+          "default": true,
+          "doc": "The animation clips (`#Clip0`...)."
+        }
+      ]
+    },
+    {
+      "name": "Fenrir::ModelImportOptions",
+      "category": "struct",
+      "role": "settings",
+      "doc": "How a model file imports (ADR-0084): the options its sidecar, `<file>.import.json5` beside it, holds. The sidecar is the envelope of this type, with no identity (ADR-0076); nothing in it is required, and a missing one means these defaults, today's import.",
+      "fields": [
+        {
+          "name": "scale",
+          "kind": "f32",
+          "default": 1,
+          "doc": "Multiplied into the root nodes' transforms, where ufbx's unit conversion already sits, so the whole model, its skeletons and its clips scale with it. A positive number."
+        },
+        {
+          "name": "axes",
+          "kind": "enum",
+          "type": "Fenrir::ImportAxes",
+          "default": "FromFile",
+          "doc": "The up axis the file's data is in; rotated to +Y on the root nodes when it is not the file's own."
+        },
+        {
+          "name": "keep",
+          "kind": "struct",
+          "type": "Fenrir::ModelImportKeep",
+          "default": {},
+          "doc": "The kinds of sub-asset kept."
+        },
+        {
+          "name": "clips",
+          "kind": "list",
+          "elementKind": "string",
+          "default": [],
+          "doc": "The names of the clips kept, in the file's order; empty keeps every clip."
+        },
+        {
+          "name": "skeletonRoot",
+          "kind": "string",
+          "default": "",
+          "doc": "The name of the node every skeleton's owner is, over glTF's `skin.skeleton` and the nearest non-bone ancestor (ADR-0031); empty for those rules. It must be no bone and above the skeleton's root bones."
         }
       ]
     },

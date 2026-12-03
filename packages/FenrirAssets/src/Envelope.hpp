@@ -259,6 +259,24 @@ namespace Fenrir::Detail
                                                                       Serialisation::Value*& data);
 
     /**
+     * @brief Reads the settings envelope in `bytes`, an import sidecar (ADR-0084), into `value`, an instance of `type`
+     * holding its defaults, and gives its located diagnostics, each logged once through `logger`.
+     *
+     * The envelope is `format` (1), `type` (`type`'s canonical or a former name), `version` (the type's version it was
+     * written at, 1 when left out) and `data` (its fields), each checked as every envelope's reader checks it. Nothing
+     * in it is required: a file with no `data` sets nothing. Its `data` is upgraded through `registry` and read
+     * tolerantly into `value`, so what parsed is applied and the rest keeps its default. A file that does not parse,
+     * or whose header is wrong, or whose `data` is older than its type with no upgrader, leaves every default.
+     *
+     * @param path The path its diagnostics name the file by.
+     */
+    [[nodiscard]] std::vector<Serialisation::Diagnostic> ReadSettingsEnvelope(std::span<const std::byte> bytes,
+                                                                              std::string_view path,
+                                                                              const TypeDescription& type,
+                                                                              const TypeRegistry& registry, void* value,
+                                                                              ILogger& logger);
+
+    /**
      * @brief The version an entry of a map by type name (a scene's components and resources, a project's settings
      * types) was written at, 1 when it has none, and whether its `version` could be read.
      */

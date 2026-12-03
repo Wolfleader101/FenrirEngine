@@ -10,6 +10,7 @@
 #include <limits>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -174,10 +175,11 @@ namespace Fenrir::Detail
 
     namespace
     {
-        // Why `root` is no envelope of the unregistered layout `typeName` (`what`, as a diagnostic names it) at a
-        // version from 1 up to `version`: its `format`, `type` and layout `version` checked in turn. None when it is.
-        std::optional<EnvelopeProblem> CheckLayoutHeader(const Ser::Value& root, std::string_view what,
-                                                         std::string_view typeName, std::uint32_t version)
+        // Why `root` is no envelope of `typeName` or one of its `formerly` names (`what`, as a diagnostic names the
+        // envelope): an object, its `format` and its `type` checked in turn. None when it is.
+        std::optional<EnvelopeProblem> CheckEnvelopeHeader(const Ser::Value& root, std::string_view what,
+                                                           std::string_view typeName,
+                                                           std::span<const std::string_view> formerly = {})
         {
             if (root.Kind() != Ser::ValueKind::Object)
             {
@@ -191,11 +193,24 @@ namespace Fenrir::Detail
                 return EnvelopeProblem{format, std::move(*problem)};
             }
             const Ser::Value* type = envelope.Find("type");
-            if (type == nullptr || type->Kind() != Ser::ValueKind::String || type->AsString() != typeName)
+            if (type == nullptr || type->Kind() != Ser::ValueKind::String ||
+                (type->AsString() != typeName && std::ranges::find(formerly, type->AsString()) == formerly.end()))
             {
                 return EnvelopeProblem{type, std::format("expected `type` \"{}\", found {}", typeName, Found(type))};
             }
-            const Ser::Value* written = envelope.Find("version");
+            return std::nullopt;
+        }
+
+        // Why `root` is no envelope of the unregistered layout `typeName` (`what`, as a diagnostic names it) at a
+        // version from 1 up to `version`: its header (CheckEnvelopeHeader), then its layout `version`. None when it is.
+        std::optional<EnvelopeProblem> CheckLayoutHeader(const Ser::Value& root, std::string_view what,
+                                                         std::string_view typeName, std::uint32_t version)
+        {
+            if (std::optional<EnvelopeProblem> problem = CheckEnvelopeHeader(root, what, typeName))
+            {
+                return problem;
+            }
+            const Ser::Value* written = root.AsObject().Find("version");
             if (PositiveWhole(written, version) == std::nullopt)
             {
                 return EnvelopeProblem{written, std::format("expected `version`, the {} layout's, from 1 up to {}, "
@@ -235,6 +250,71 @@ namespace Fenrir::Detail
                 data, std::format("expected `data`, an object of settings types by type name, found {}", Found(data))};
         }
         return std::nullopt;
+    }
+
+    std::vector<Ser::Diagnostic> ReadSettingsEnvelope(std::span<const std::byte> bytes, std::string_view path,
+                                                      const TypeDescription& type, const TypeRegistry& registry,
+                                                      void* value, ILogger& logger)
+    {
+        std::vector<Ser::Diagnostic> diagnostics;
+        Ser::ReadTreeResult read = Ser::ReadTree(bytes, path, logger);
+        Append(diagnostics, std::move(read.diagnostics));
+        if (!read.tree)
+        {
+            return diagnostics;
+        }
+        Ser::Value& root = *read.tree;
+        const auto refuse = [&](const Ser::Value* node, std::string message) {
+            Record(LocatedAt(Ser::DiagnosticSeverity::Error, path, node, root,
+                             std::format("{}; every option keeps its default", message)),
+                   logger, diagnostics);
+            return diagnostics;
+        };
+        if (std::optional<EnvelopeProblem> problem =
+                CheckEnvelopeHeader(root, std::format("`{}`", type.name), type.name, type.formerly))
+        {
+            return refuse(problem->node, std::move(problem->message));
+        }
+        Ser::Object& envelope = root.AsObject();
+        const Ser::Value* named = envelope.Find("type");
+        const Ser::Value* written = envelope.Find("version");
+        const std::optional<std::uint64_t> version =
+            written == nullptr ? std::optional<std::uint64_t>(1)
+                               : PositiveWhole(written, std::numeric_limits<std::uint32_t>::max());
+        if (!version)
+        {
+            return refuse(written, std::format("expected `version`, a whole number from 1, found {}", Found(written)));
+        }
+        if (const Ser::Value* sub = envelope.Find("sub"))
+        {
+            Record(LocatedAt(Ser::DiagnosticSeverity::Warning, path, sub, root,
+                             "a settings envelope has no `sub`; it is ignored"),
+                   logger, diagnostics);
+        }
+        Ser::Value* data = envelope.Find("data");
+        if (data == nullptr)
+        {
+            return diagnostics;
+        }
+        if (data->Kind() != Ser::ValueKind::Object)
+        {
+            return refuse(data,
+                          std::format("expected `data`, an object of `{}`'s fields, found {}", type.name, Found(data)));
+        }
+        Ser::UpgradeResult upgraded =
+            Ser::Upgrade(registry, type.name, static_cast<std::uint32_t>(*version), *data, path, logger);
+        Append(diagnostics, std::move(upgraded.diagnostics));
+        if (upgraded.status == Ser::UpgradeStatus::MissingStep)
+        {
+            return diagnostics;
+        }
+        if (upgraded.status == Ser::UpgradeStatus::UnknownType)
+        {
+            return refuse(named, std::format("`{}` is not in the type registry", type.name));
+        }
+        Ser::BridgeResult filled = Ser::FromTree(*data, type, registry, {}, value, path, logger);
+        Append(diagnostics, std::move(filled.diagnostics));
+        return diagnostics;
     }
 
     EntryVersion TakeVersion(Ser::Value& entry)

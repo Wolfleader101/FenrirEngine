@@ -85,6 +85,26 @@ namespace Fenrir
             return kindNames[static_cast<std::size_t>(kind)].word;
         }
 
+        // Whether a model file's import options keep its sub-assets of `kind`; the model itself is always kept.
+        bool Kept(const ModelImportKeep& keep, Detail::AssetKind kind)
+        {
+            switch (kind)
+            {
+            case Detail::AssetKind::Mesh:
+                return keep.meshes;
+            case Detail::AssetKind::Material:
+                return keep.materials;
+            case Detail::AssetKind::Image:
+                return keep.images;
+            case Detail::AssetKind::Skeleton:
+                return keep.skins;
+            case Detail::AssetKind::Clip:
+                return keep.clips;
+            default:
+                return true;
+            }
+        }
+
         Detail::AssetTable& TableOf(Detail::AssetStoreState& state, Detail::AssetKind kind)
         {
             return state.tables[static_cast<std::size_t>(kind)];
@@ -661,17 +681,28 @@ namespace Fenrir
 
     Detail::AssetSlot AssetStore::LoadSlot(Detail::AssetKind kind, std::string_view path, std::uint32_t owner,
                                            std::optional<LoadDiagnostic>& diagnostic,
-                                           std::vector<std::string>& failedUnits)
+                                           std::vector<std::string>& failedUnits,
+                                           std::vector<Serialisation::Diagnostic>& diagnostics)
     {
         const bool quiet = std::exchange(m_state->quietNextLoad, false);
         const bool builtin = path.starts_with(BuiltinPrefix);
         const AssetPath resolved = builtin ? AssetPath{{}, {}, false, std::string(path)} : Resolve(m_state->root, path);
         Detail::AssetTable& table = TableOf(*m_state, kind);
-        // Every load of a model file's assets reports what its import left out.
-        if (const auto failed = m_state->modelFailures.find(resolved.key.substr(0, resolved.key.find('#')));
-            !builtin && failed != m_state->modelFailures.end())
+        // Every load of a model file's assets reports what its import left out, and what its sidecar's read found.
+        const std::string fileKey = resolved.key.substr(0, resolved.key.find('#'));
+        const auto reportImport = [&] {
+            if (const auto failed = m_state->modelFailures.find(fileKey); failed != m_state->modelFailures.end())
+            {
+                failedUnits = failed->second;
+            }
+            if (const auto sidecar = m_state->modelSidecars.find(fileKey); sidecar != m_state->modelSidecars.end())
+            {
+                diagnostics = sidecar->second.diagnostics;
+            }
+        };
+        if (!builtin)
         {
-            failedUnits = failed->second;
+            reportImport();
         }
         // A built-in name an import reserved, with no data registered yet, is not loaded.
         if (const auto loaded = table.byKey.find(resolved.key);
@@ -694,6 +725,7 @@ namespace Fenrir
             }
             diagnostic = LoadDiagnostic{resolved.key, reason, std::move(message)};
             failedUnits.clear();
+            diagnostics.clear();
             return {};
         };
 
@@ -743,21 +775,24 @@ namespace Fenrir
                 return fail(LoadFailure::LabelNotFound, "a model file's meshes, materials, images, skeletons and clips "
                                                         "load by label, such as 'file#Mesh0'");
             }
-            const std::string fileKey = Utf8Text(resolved.file);
             if (!TableOf(*m_state, Detail::AssetKind::Model).byKey.contains(fileKey))
             {
                 if (std::string problem = ImportModelFile(resolved.file, fileKey, owner); !problem.empty())
                 {
                     return fail(LoadFailure::ImportFailed, std::move(problem));
                 }
-                if (const auto failed = m_state->modelFailures.find(fileKey); failed != m_state->modelFailures.end())
-                {
-                    failedUnits = failed->second;
-                }
+                reportImport();
             }
             const auto found = table.byKey.find(resolved.key);
             if (found == table.byKey.end())
             {
+                const auto sidecar = m_state->modelSidecars.find(fileKey);
+                if (sidecar != m_state->modelSidecars.end() && !Kept(sidecar->second.keep, kind))
+                {
+                    return fail(LoadFailure::LabelNotFound,
+                                std::format("the model's import options drop its {}s, so it has none labelled '{}'",
+                                            KindName(kind), resolved.label));
+                }
                 return fail(LoadFailure::LabelNotFound,
                             std::format("the model has no {} labelled '{}'", KindName(kind), resolved.label));
             }
@@ -979,9 +1014,10 @@ namespace Fenrir
                 return refuse(std::format("expected {}, found a data asset's `.json5` envelope", expected));
             }
             std::vector<std::string> failedUnits;
+            std::vector<Serialisation::Diagnostic> sidecarDiagnostics;
             targetKind = *kind;
             m_state->quietNextLoad = true;
-            slot = LoadSlot(*kind, target, owner, failure, failedUnits);
+            slot = LoadSlot(*kind, target, owner, failure, failedUnits, sidecarDiagnostics);
         }
         else
         {

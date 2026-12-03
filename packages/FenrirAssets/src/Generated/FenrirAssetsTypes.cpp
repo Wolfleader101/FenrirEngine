@@ -213,6 +213,27 @@ namespace Fenrir::Generated::FenrirAssetsTypes
         .visit = &Fenrir_AssetsConfig_Visit,
     };
 
+    // Fenrir::ImportAxes
+    static_assert(sizeof(Fenrir::ImportAxes) == 1 && alignof(Fenrir::ImportAxes) == 1,
+                  "Fenrir::ImportAxes is not the layout FenrirAssets.api.json describes: regenerate the description, then this registration");
+    constexpr Fenrir::Enumerator Fenrir_ImportAxes_Enumerators[] = {
+        {.name = "FromFile", .value = 0, .doc = "As the file says: an FBX file's header; +Y for glTF, which is always Y-up, and for OBJ."},
+        {.name = "YUp", .value = 1, .doc = "+Y is up."},
+        {.name = "ZUp", .value = 2, .doc = "+Z is up, as Blender and most CAD tools write."},
+    };
+    constexpr Fenrir::TypeDescription Fenrir_ImportAxes{
+        .name = "Fenrir::ImportAxes",
+        .package = "FenrirAssets",
+        .role = Fenrir::Role::Enum,
+        .size = sizeof(Fenrir::ImportAxes),
+        .alignment = alignof(Fenrir::ImportAxes),
+        .construct = &Fenrir::ConstructValue<Fenrir::ImportAxes>,
+        .destroy = &Fenrir::DestroyValue<Fenrir::ImportAxes>,
+        .doc = "The up axis a model file's data is in, for when its header is absent (OBJ has none) or wrong.",
+        .enumerators = Fenrir_ImportAxes_Enumerators,
+        .underlying = Fenrir::Kind::U8,
+    };
+
     // Fenrir::LodSettings
     static_assert(sizeof(Fenrir::LodSettings) == 16 && alignof(Fenrir::LodSettings) == 4,
                   "Fenrir::LodSettings is not the layout FenrirAssets.api.json describes: regenerate the description, then this registration");
@@ -316,6 +337,59 @@ namespace Fenrir::Generated::FenrirAssetsTypes
         .fields = Fenrir_MaterialTexture_Fields,
     };
 
+    // Fenrir::ModelImportKeep
+    static_assert(sizeof(Fenrir::ModelImportKeep) == 5 && alignof(Fenrir::ModelImportKeep) == 1,
+                  "Fenrir::ModelImportKeep is not the layout FenrirAssets.api.json describes: regenerate the description, then this registration");
+    constexpr Fenrir::FieldInfo Fenrir_ModelImportKeep_Fields[] = {
+        {.name = "meshes", .type = {.kind = Fenrir::Kind::Bool}, .offset = 0, .doc = "The meshes (`#Mesh0`...). Dropped, the model's nodes hold no meshes."},
+        {.name = "materials", .type = {.kind = Fenrir::Kind::Bool}, .offset = 1, .doc = "The materials (`#Material0`...). Dropped, every mesh draws with the store's `builtin:white`."},
+        {.name = "images", .type = {.kind = Fenrir::Kind::Bool}, .offset = 2, .doc = "The images (`#Image0`...). Dropped, each material's textures are left to its shader's defaults (white, black or a flat normal)."},
+        {.name = "skins", .type = {.kind = Fenrir::Kind::Bool}, .offset = 3, .doc = "The skins, and the skeletons they and the file's marked bones make (`#Skeleton0`...). Dropped, a skinned mesh imports rigid under its node, with its vertices as the file has them."},
+        {.name = "clips", .type = {.kind = Fenrir::Kind::Bool}, .offset = 4, .doc = "The animation clips (`#Clip0`...)."},
+    };
+    constexpr Fenrir::TypeDescription Fenrir_ModelImportKeep{
+        .name = "Fenrir::ModelImportKeep",
+        .package = "FenrirAssets",
+        .role = Fenrir::Role::Nested,
+        .size = sizeof(Fenrir::ModelImportKeep),
+        .alignment = alignof(Fenrir::ModelImportKeep),
+        .construct = &Fenrir::ConstructValue<Fenrir::ModelImportKeep>,
+        .destroy = &Fenrir::DestroyValue<Fenrir::ModelImportKeep>,
+        .doc = "Which kinds of sub-asset a model file's import keeps. A kind dropped leaves its labels unloaded.",
+        .fields = Fenrir_ModelImportKeep_Fields,
+    };
+
+    // Fenrir::ModelImportOptions
+    constexpr Fenrir::ValueType Fenrir_ModelImportOptions_clips_Element{.kind = Fenrir::Kind::String};
+    constexpr Fenrir::FieldInfo Fenrir_ModelImportOptions_Fields[] = {
+        {.name = "scale", .type = {.kind = Fenrir::Kind::F32}, .doc = "Multiplied into the root nodes' transforms, where ufbx's unit conversion already sits, so the whole model, its skeletons and its clips scale with it. A positive number."},
+        {.name = "axes", .type = {.kind = Fenrir::Kind::Enum, .type = &Fenrir_ImportAxes}, .doc = "The up axis the file's data is in; rotated to +Y on the root nodes when it is not the file's own."},
+        {.name = "keep", .type = {.kind = Fenrir::Kind::Struct, .type = &Fenrir_ModelImportKeep}, .doc = "The kinds of sub-asset kept."},
+        {.name = "clips", .type = {.kind = Fenrir::Kind::List, .element = &Fenrir_ModelImportOptions_clips_Element, .list = &Fenrir::ListOperationsOf<decltype(Fenrir::ModelImportOptions::clips)::value_type>}, .doc = "The names of the clips kept, in the file's order; empty keeps every clip."},
+        {.name = "skeletonRoot", .type = {.kind = Fenrir::Kind::String}, .doc = "The name of the node every skeleton's owner is, over glTF's `skin.skeleton` and the nearest non-bone ancestor (ADR-0031); empty for those rules. It must be no bone and above the skeleton's root bones."},
+    };
+    void Fenrir_ModelImportOptions_Visit(void* instance, Fenrir::FieldVisitor& visitor)
+    {
+        auto& value = *static_cast<Fenrir::ModelImportOptions*>(instance);
+        visitor.Field(Fenrir_ModelImportOptions_Fields[0], Fenrir::ValueRef(&value.scale, Fenrir_ModelImportOptions_Fields[0].type));
+        visitor.Field(Fenrir_ModelImportOptions_Fields[1], Fenrir::ValueRef(&value.axes, Fenrir_ModelImportOptions_Fields[1].type));
+        visitor.Field(Fenrir_ModelImportOptions_Fields[2], Fenrir::ValueRef(&value.keep, Fenrir_ModelImportOptions_Fields[2].type));
+        visitor.Field(Fenrir_ModelImportOptions_Fields[3], Fenrir::ValueRef(&value.clips, Fenrir_ModelImportOptions_Fields[3].type));
+        visitor.Field(Fenrir_ModelImportOptions_Fields[4], Fenrir::ValueRef(&value.skeletonRoot, Fenrir_ModelImportOptions_Fields[4].type));
+    }
+    constexpr Fenrir::TypeDescription Fenrir_ModelImportOptions{
+        .name = "Fenrir::ModelImportOptions",
+        .package = "FenrirAssets",
+        .role = Fenrir::Role::Settings,
+        .size = sizeof(Fenrir::ModelImportOptions),
+        .alignment = alignof(Fenrir::ModelImportOptions),
+        .construct = &Fenrir::ConstructValue<Fenrir::ModelImportOptions>,
+        .destroy = &Fenrir::DestroyValue<Fenrir::ModelImportOptions>,
+        .doc = "How a model file imports (ADR-0084): the options its sidecar, `<file>.import.json5` beside it, holds. The sidecar is the envelope of this type, with no identity (ADR-0076); nothing in it is required, and a missing one means these defaults, today's import.",
+        .fields = Fenrir_ModelImportOptions_Fields,
+        .visit = &Fenrir_ModelImportOptions_Visit,
+    };
+
     // Fenrir::ProjectConfig
     constexpr Fenrir::FieldInfo Fenrir_ProjectConfig_Fields[] = {
         {.name = "name", .type = {.kind = Fenrir::Kind::String}, .doc = "The project's name."},
@@ -391,6 +465,11 @@ const Fenrir::TypeDescription& Fenrir::Describe<Fenrir::AssetsConfig>::Descripti
     return Fenrir::Generated::FenrirAssetsTypes::Fenrir_AssetsConfig;
 }
 
+const Fenrir::TypeDescription& Fenrir::Describe<Fenrir::ImportAxes>::Description() noexcept
+{
+    return Fenrir::Generated::FenrirAssetsTypes::Fenrir_ImportAxes;
+}
+
 const Fenrir::TypeDescription& Fenrir::Describe<Fenrir::LodSettings>::Description() noexcept
 {
     return Fenrir::Generated::FenrirAssetsTypes::Fenrir_LodSettings;
@@ -414,6 +493,16 @@ const Fenrir::TypeDescription& Fenrir::Describe<Fenrir::SamplerDescription>::Des
 const Fenrir::TypeDescription& Fenrir::Describe<Fenrir::MaterialTexture>::Description() noexcept
 {
     return Fenrir::Generated::FenrirAssetsTypes::Fenrir_MaterialTexture;
+}
+
+const Fenrir::TypeDescription& Fenrir::Describe<Fenrir::ModelImportKeep>::Description() noexcept
+{
+    return Fenrir::Generated::FenrirAssetsTypes::Fenrir_ModelImportKeep;
+}
+
+const Fenrir::TypeDescription& Fenrir::Describe<Fenrir::ModelImportOptions>::Description() noexcept
+{
+    return Fenrir::Generated::FenrirAssetsTypes::Fenrir_ModelImportOptions;
 }
 
 const Fenrir::TypeDescription& Fenrir::Describe<Fenrir::ProjectConfig>::Description() noexcept
@@ -447,6 +536,8 @@ bool Fenrir::Generated::RegisterFenrirAssetsTypes(Fenrir::TypeRegistry& registry
         registered = registry.Register(FenrirAssetsTypes::Fenrir_AssetHandle_Fenrir_Skeleton) && registered;
     if (registry.Find(FenrirAssetsTypes::Fenrir_AssetsConfig.name) != &FenrirAssetsTypes::Fenrir_AssetsConfig)
         registered = registry.Register(FenrirAssetsTypes::Fenrir_AssetsConfig) && registered;
+    if (registry.Find(FenrirAssetsTypes::Fenrir_ImportAxes.name) != &FenrirAssetsTypes::Fenrir_ImportAxes)
+        registered = registry.Register(FenrirAssetsTypes::Fenrir_ImportAxes) && registered;
     if (registry.Find(FenrirAssetsTypes::Fenrir_LodSettings.name) != &FenrirAssetsTypes::Fenrir_LodSettings)
         registered = registry.Register(FenrirAssetsTypes::Fenrir_LodSettings) && registered;
     if (registry.Find(FenrirAssetsTypes::Fenrir_SamplerFilter.name) != &FenrirAssetsTypes::Fenrir_SamplerFilter)
@@ -457,6 +548,10 @@ bool Fenrir::Generated::RegisterFenrirAssetsTypes(Fenrir::TypeRegistry& registry
         registered = registry.Register(FenrirAssetsTypes::Fenrir_SamplerDescription) && registered;
     if (registry.Find(FenrirAssetsTypes::Fenrir_MaterialTexture.name) != &FenrirAssetsTypes::Fenrir_MaterialTexture)
         registered = registry.Register(FenrirAssetsTypes::Fenrir_MaterialTexture) && registered;
+    if (registry.Find(FenrirAssetsTypes::Fenrir_ModelImportKeep.name) != &FenrirAssetsTypes::Fenrir_ModelImportKeep)
+        registered = registry.Register(FenrirAssetsTypes::Fenrir_ModelImportKeep) && registered;
+    if (registry.Find(FenrirAssetsTypes::Fenrir_ModelImportOptions.name) != &FenrirAssetsTypes::Fenrir_ModelImportOptions)
+        registered = registry.Register(FenrirAssetsTypes::Fenrir_ModelImportOptions) && registered;
     if (registry.Find(FenrirAssetsTypes::Fenrir_ProjectConfig.name) != &FenrirAssetsTypes::Fenrir_ProjectConfig)
         registered = registry.Register(FenrirAssetsTypes::Fenrir_ProjectConfig) && registered;
     return registered;

@@ -21,8 +21,8 @@
 
 **Touches:** `packages/FenrirAssets/` (`include/FenrirAssets/` options header, `src/Importers/ModelImporter.*`, `src/ModelLoading.cpp`, `src/AssetStore.cpp`, `src/Envelope.*`, its `.api.toml` and generated outputs, `Tests/Models.cpp`)
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] A sidecar scales `scene.glb`'s root, reads `scene.obj` Z-up, keeps only the named clips of `skinned.gltf`, and moves its skeleton root.
-- [ ] A dropped kind's label fails to load, with a diagnostic.
-- [ ] No sidecar gives today's import. A broken one gives `Partial`, a located diagnostic and the defaults.
+- [x] A sidecar scales `scene.glb`'s root, reads `scene.obj` Z-up, keeps only the named clips of `skinned.gltf`, and moves its skeleton root.
+- [x] A dropped kind's label fails to load, with a diagnostic.
+- [x] No sidecar gives today's import. A broken one gives `Partial`, a located diagnostic and the defaults.

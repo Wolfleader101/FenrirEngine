@@ -2,6 +2,7 @@
 // clips and the model itself, each stored under the file's path and a label.
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <format>
 #include <optional>
@@ -12,9 +13,12 @@
 
 #include "AssetStoreState.hpp"
 #include "AssetWatcher.hpp"
+#include "Envelope.hpp"
 #include "FenrirAssets/AssetStore.hpp"
 #include "FenrirAssets/ClipData.hpp"
+#include "FenrirAssets/Generated/FenrirAssetsTypes.hpp"
 #include "FenrirAssets/ImageData.hpp"
+#include "FenrirAssets/ImportOptions.hpp"
 #include "FenrirAssets/MaterialData.hpp"
 #include "FenrirAssets/MeshData.hpp"
 #include "FenrirAssets/Model.hpp"
@@ -65,6 +69,46 @@ namespace Fenrir
         {
             return {slot.index, slot.generation};
         }
+
+        // The material a mesh draws with when its file's import options drop the materials: plain white and lit.
+        constexpr std::string_view WhiteMaterialName = "builtin:white";
+
+        // The import options of the model file at `assetPath`, from its sidecar beside it (ADR-0084), read through the
+        // asset source: the defaults when there is none, and what read over them when it reads only in part, each
+        // problem a located diagnostic in `diagnostics`, logged once.
+        ModelImportOptions ReadImportOptions(Detail::AssetStoreState& state, const std::string& assetPath,
+                                             std::vector<Serialisation::Diagnostic>& diagnostics)
+        {
+            ModelImportOptions options;
+            const std::string sidecar = assetPath + ".import.json5";
+            if (!state.source->Exists(sidecar))
+            {
+                return options;
+            }
+            ILogger& logger = *state.logger;
+            const std::optional<std::vector<std::byte>> bytes = state.source->Read(sidecar);
+            if (!bytes)
+            {
+                Detail::Record({.severity = Serialisation::DiagnosticSeverity::Error,
+                                .path = sidecar,
+                                .message = "the file could not be read; every option keeps its default"},
+                               logger, diagnostics);
+                return options;
+            }
+            // Read through the app's registry, where the upgraders of ModelImportOptions hang.
+            diagnostics = Detail::ReadSettingsEnvelope(*bytes, sidecar, Describe<ModelImportOptions>::Description(),
+                                                       *state.types, &options, logger);
+            if (!(options.scale > 0.0f) || !std::isfinite(options.scale))
+            {
+                Detail::Record({.severity = Serialisation::DiagnosticSeverity::Error,
+                                .path = sidecar,
+                                .message = std::format("expected `scale`, a positive number, found {}; it is read as 1",
+                                                       options.scale)},
+                               logger, diagnostics);
+                options.scale = 1.0f;
+            }
+            return options;
+        }
     } // namespace
 
     std::string AssetStore::ImportModelFile(const std::filesystem::path& file, const std::string& fileKey,
@@ -105,8 +149,13 @@ namespace Fenrir
 
         // Looked at before the import, so a write during it is a change the watcher sees.
         const std::optional<ReloadWatcher::Stamp> stamp = m_state->watcher ? Detail::StampOf(file) : std::nullopt;
+        // The sidecar is read before the importer runs, which reads the model file itself by its path.
+        const std::string assetPath = Detail::RootRelative(m_state->root, file).value_or(fileKey);
+        Detail::ModelSidecar sidecar;
+        const ModelImportOptions options = ReadImportOptions(*m_state, assetPath, sidecar.diagnostics);
+        sidecar.keep = options.keep;
         // Imported whole before anything is stored, so a file that does not import leaves the store as it was.
-        Detail::ModelImport imported = Detail::ImportModel(file);
+        Detail::ModelImport imported = Detail::ImportModel(file, options);
         if (!imported.error.empty())
         {
             return std::move(imported.error);
@@ -223,6 +272,25 @@ namespace Fenrir
                 HandleOf<Image>(store(Detail::AssetKind::Image, std::move(data), std::format("Image{}", i))));
         }
 
+        // With its materials dropped, every mesh draws with the store's white material, added once.
+        AssetHandle<Material> white;
+        if (!options.keep.materials)
+        {
+            const Detail::AssetSlot slot = ReserveBuiltin(Detail::AssetKind::Material, WhiteMaterialName);
+            white = HandleOf<Material>(slot);
+            if (m_state->Find(Detail::AssetKind::Material, slot)->data == nullptr)
+            {
+                auto* material = new MaterialData;
+                Detail::AssetBox data(material, &Detail::DestroyAssetData<MaterialData>);
+                material->shader = HandleOf<Shader>(
+                    ReserveBuiltin(Detail::AssetKind::Shader, BuiltinName(Detail::ImportedShader::Lit)));
+                material->overrides.insert_or_assign("baseColour", Math::Vec4(1.0f));
+                material->overrides.insert_or_assign("metallic", 0.0f);
+                material->overrides.insert_or_assign("roughness", 1.0f);
+                AddBuiltinSlot(Detail::AssetKind::Material, WhiteMaterialName, std::move(data));
+            }
+        }
+
         // Materials: overrides on the built-in shader they map to, named before the renderer registers it.
         for (std::size_t i = 0; i < imported.materials.size(); ++i)
         {
@@ -288,7 +356,8 @@ namespace Fenrir
             const auto mesh = HandleOf<Mesh>(
                 store(Detail::AssetKind::Mesh, std::move(data), std::format("Mesh{}", model.meshes.size())));
             model.meshes.push_back(mesh);
-            meshes[i] = ModelMesh{mesh, model.materials[source.material], source.skeleton};
+            meshes[i] =
+                ModelMesh{mesh, options.keep.materials ? model.materials[source.material] : white, source.skeleton};
         }
 
         // Clips: checked as Add checks one; a clip that fails is left out.
@@ -357,6 +426,7 @@ namespace Fenrir
         {
             m_state->modelFailures.insert_or_assign(fileKey, std::move(imported.failures));
         }
+        m_state->modelSidecars.insert_or_assign(fileKey, std::move(sidecar));
 
         Detail::AssetBox data(new Model(std::move(model)), &Detail::DestroyAssetData<Model>);
         Detail::AssetTable& models = m_state->tables[static_cast<std::size_t>(Detail::AssetKind::Model)];
@@ -385,7 +455,6 @@ namespace Fenrir
         }
 
         // A sub-asset the reloaded file no longer has keeps what it loaded, as a data asset's does (ADR-0081 §2).
-        const std::string assetPath = Detail::RootRelative(m_state->root, file).value_or(fileKey);
         for (const auto& [kind, index] : held)
         {
             const std::string& key = m_state->tables[static_cast<std::size_t>(kind)].records[index].key;

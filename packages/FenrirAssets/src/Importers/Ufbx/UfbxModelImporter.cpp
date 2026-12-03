@@ -670,6 +670,27 @@ namespace Fenrir::Detail
             return model;
         }
         UfbxReader(*scene, file, model).Read();
+        // The axis ufbx turned to +Y on the root nodes: the FBX header's, or obj_axes' for OBJ.
+        switch (scene->settings.axes.up)
+        {
+        case UFBX_COORDINATE_AXIS_POSITIVE_X:
+            model.up = Math::Vec3(1.0f, 0.0f, 0.0f);
+            break;
+        case UFBX_COORDINATE_AXIS_NEGATIVE_X:
+            model.up = Math::Vec3(-1.0f, 0.0f, 0.0f);
+            break;
+        case UFBX_COORDINATE_AXIS_NEGATIVE_Y:
+            model.up = Math::Vec3(0.0f, -1.0f, 0.0f);
+            break;
+        case UFBX_COORDINATE_AXIS_POSITIVE_Z:
+            model.up = Math::Vec3(0.0f, 0.0f, 1.0f);
+            break;
+        case UFBX_COORDINATE_AXIS_NEGATIVE_Z:
+            model.up = Math::Vec3(0.0f, 0.0f, -1.0f);
+            break;
+        default:
+            break;
+        }
         return model;
     }
 } // namespace Fenrir::Detail
