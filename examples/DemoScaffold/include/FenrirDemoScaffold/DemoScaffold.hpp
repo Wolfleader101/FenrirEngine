@@ -151,7 +151,9 @@ namespace FenrirDemo
         /**
          * @brief FromEnvironment's switches, then the command line's over them: `--project <path>` and any number of
          * `--set Type.field=value`. An argument that is neither, or a switch with no value after it, is ignored, and
-         * the reason is added to `problems` as FromEnvironment's are. `argv[0]`, the program, is skipped.
+         * the reason is added to `problems` as FromEnvironment's are. `argv[0]`, the program, is skipped. `argv` is
+         * read as the platform spells it, the system code page on Windows, so a path or value beyond ASCII arrives
+         * whole.
          */
         [[nodiscard]] static DemoRunOptions FromCommandLine(int argc, const char* const* argv,
                                                             std::vector<std::string>* problems = nullptr);
@@ -279,12 +281,13 @@ namespace FenrirDemo
          * any backend but Null, adds the demo UI kit (the DemoUI app resource), and adds the scaffold's systems. Their
          * configs (`Fenrir::WindowConfig`, `RendererConfig`, `AssetsConfig`, `ScriptingConfig` and `UISettings`) are
          * the project's over the scaffold's own defaults, and the smoke-run switches apply over the project: a smoke
-         * run hides the window, turns vsync off and validation on, and turns hot reload off. When scripting is built (FENRIR_ENABLE_SCRIPTING) and `config.scriptAssembly` is
-         * given, it installs Scripting last, running that assembly with every installed package's scripting extension
-         * (the text, painter and UI ones too) and the scaffold's own (the Fenrir.Demo assembly: CSharpScene and
-         * DemoSceneClickEvent), then `config.scriptingExtensions`; a script assembly that fails to load is logged as
-         * an error. The first frame enters the scene FENRIR_DEMO_SCENE names, or the first.
-         * A backend that cannot start leaves the renderer invalid (logged), and Run then returns without running.
+         * run hides the window, turns vsync off and validation on, and turns hot reload off. When scripting is built
+         * (FENRIR_ENABLE_SCRIPTING) and `config.scriptAssembly` is given, it installs Scripting last, running that
+         * assembly with every installed package's scripting extension (the text, painter and UI ones too) and the
+         * scaffold's own (the Fenrir.Demo assembly: CSharpScene and DemoSceneClickEvent), then
+         * `config.scriptingExtensions`; a script assembly that fails to load is logged as an error. The first frame
+         * enters the scene FENRIR_DEMO_SCENE names, or the first. A backend that cannot start leaves the renderer
+         * invalid (logged), and Run then returns without running.
          */
         [[nodiscard]] static DemoScaffold Install(Fenrir::App& app, DemoConfig config);
 

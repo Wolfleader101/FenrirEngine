@@ -304,8 +304,8 @@ namespace Fenrir
          * error's. A later load of a path already loaded gives its first load's again, not logged again, as a model's
          * failedUnits are.
          *
-         * For an asset from a model file, those of its import sidecar's read (`<file>.import.json5`, ADR-0084), the
-         * same for every load of the file's model or sub-assets until the file is imported again.
+         * For an asset from a model, image or cubemap file, those of its import sidecar's read (`<file>.import.json5`,
+         * ADR-0084), the same for every load of the file's assets until the file is imported again.
          */
         std::vector<Serialisation::Diagnostic> diagnostics;
         /**

@@ -322,7 +322,7 @@ namespace Fenrir::Detail
                                                    const TypeDescription& type, void* value)
     {
         std::vector<Ser::Diagnostic> diagnostics;
-        const std::string sidecar = std::string(assetPath) + std::string(SidecarSuffix);
+        const std::string sidecar = SidecarPathOf(assetPath);
         if (!state.source->Exists(sidecar))
         {
             return diagnostics;

@@ -1,0 +1,13 @@
+// ScriptingConfig in a project file (ADR-0084): each field set here is away from its code default.
+{
+  format: 1,
+  type: "Fenrir::Project",
+  version: 1,
+  data: {
+    "Fenrir::ScriptingConfig": {
+      scriptAssembly: "scripts/Game.dll",
+      hotReload: false,
+      reloadInterval: 50,
+    },
+  },
+}

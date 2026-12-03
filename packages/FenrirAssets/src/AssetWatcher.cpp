@@ -35,7 +35,7 @@ namespace Fenrir::Detail
 
     std::filesystem::path SidecarFileOf(const std::string& key)
     {
-        return Utf8Path(key + std::string(SidecarSuffix));
+        return Utf8Path(SidecarPathOf(key));
     }
 
     bool WatchesSidecarOf(const AssetStoreState& state, const std::string& key)
@@ -52,7 +52,7 @@ namespace Fenrir::Detail
     void AssetWatcher::TrackSidecar(const std::string& key, AssetKind kind, std::optional<ReloadWatcher::Stamp> stamp,
                                     ReloadWatcher::Clock::time_point now)
     {
-        Start(m_sidecars, key, SidecarFileOf(key), key + std::string(SidecarSuffix), kind, stamp, now);
+        Start(m_sidecars, key, SidecarFileOf(key), SidecarPathOf(key), kind, stamp, now);
     }
 
     void AssetWatcher::Forget(const std::string& key)

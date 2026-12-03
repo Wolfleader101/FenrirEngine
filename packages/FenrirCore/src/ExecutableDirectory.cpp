@@ -1,7 +1,6 @@
-#include "DemoScripting.hpp"
+#include "FenrirCore/ExecutableDirectory.hpp"
 
 #include <cstdint>
-#include <filesystem>
 #include <string>
 #include <system_error>
 
@@ -17,9 +16,9 @@
 #include <mach-o/dyld.h>
 #endif
 
-// Apart from the scaffold's other sources, so the platform headers' macros reach nothing else.
+// Apart from FenrirCore's other sources, so the platform headers' macros reach nothing else.
 
-namespace FenrirDemo::Detail
+namespace Fenrir
 {
     std::filesystem::path ExecutableDirectory()
     {
@@ -54,4 +53,4 @@ namespace FenrirDemo::Detail
         return error ? std::filesystem::current_path() : path.parent_path();
 #endif
     }
-} // namespace FenrirDemo::Detail
+} // namespace Fenrir

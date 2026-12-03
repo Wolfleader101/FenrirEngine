@@ -10,6 +10,18 @@ target_link_libraries(FenrirDemoScaffoldTests PRIVATE FenrirDemoScaffold FenrirD
 # public header.
 target_include_directories(FenrirDemoScaffoldTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../src")
 add_test(NAME FenrirDemoScaffold COMMAND FenrirDemoScaffoldTests)
+# RendererDemo's shipped project file, whose fields a run's logged stack shows.
+target_compile_definitions(FenrirDemoScaffoldTests PRIVATE
+    FENRIR_RENDERER_DEMO_PROJECT="${CMAKE_CURRENT_SOURCE_DIR}/../../RendererDemo/RendererDemo.project.json5")
+# An app's packages installed from the project, as PhysicsDemo installs FenrirPhysics, where physics is built.
+if(TARGET FenrirPhysics)
+    target_link_libraries(FenrirDemoScaffoldTests PRIVATE FenrirPhysics)
+    target_compile_definitions(FenrirDemoScaffoldTests PRIVATE FENRIR_DEMO_TESTS_PHYSICS=1)
+endif()
+# The script assembly's resolution beside the executable (src/DemoScripting.hpp).
+if(FENRIR_ENABLE_SCRIPTING)
+    target_link_libraries(FenrirDemoScaffoldTests PRIVATE FenrirCore)
+endif()
 # With scripting built the scaffold links it, so the tests need what it loads at run time beside them.
 if(FENRIR_ENABLE_SCRIPTING)
     fenrir_deploy_scripting(FenrirDemoScaffoldTests EXTENSIONS ${FENRIR_DEMO_SCRIPTING_EXTENSIONS})

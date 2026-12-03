@@ -93,6 +93,12 @@ namespace Fenrir
         [[nodiscard]] static Project Load(const std::filesystem::path& path, std::span<const std::string> overrides,
                                           ILogger& logger);
 
+        /**
+         * @brief A project with no file and no layer, so every `Get<T>` gives the caller's defaults: what an app with
+         * no project file runs on. Nothing is logged; `logger`, which must outlive the project, is for `Get<T>`.
+         */
+        [[nodiscard]] static Project Empty(ILogger& logger);
+
         /** @brief A moved-from project holds nothing, and may only be assigned to or destroyed. */
         ~Project();
         Project(const Project&) = delete;

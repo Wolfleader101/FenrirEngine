@@ -20,18 +20,6 @@
 #include <utility>
 #include <vector>
 
-#if defined(_WIN32)
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <Windows.h>
-#elif defined(__APPLE__)
-#include <mach-o/dyld.h>
-#endif
-
 #include "AssetStoreState.hpp"
 #include "AssetWatcher.hpp"
 #include "CubemapLoading.hpp"
@@ -41,6 +29,7 @@
 #include "FenrirAssets/ImportOptions.hpp"
 #include "FenrirAssets/Model.hpp"
 #include "FenrirAssets/ShaderData.hpp"
+#include "FenrirCore/ExecutableDirectory.hpp"
 #include "FenrirLogger/ILogger.hpp"
 #include "FenrirScene/Scene.hpp"
 #include "FenrirSerialisation/Bridge.hpp"
@@ -110,41 +99,6 @@ namespace Fenrir
         Detail::AssetTable& TableOf(Detail::AssetStoreState& state, Detail::AssetKind kind)
         {
             return state.tables[static_cast<std::size_t>(kind)];
-        }
-
-        // The directory the running executable is in, or the working directory if it cannot be found.
-        std::filesystem::path ExecutableDirectory()
-        {
-#if defined(_WIN32)
-            std::wstring buffer(1024, L'\0');
-            while (true)
-            {
-                const DWORD length = GetModuleFileNameW(nullptr, buffer.data(), static_cast<DWORD>(buffer.size()));
-                if (length == 0)
-                {
-                    return std::filesystem::current_path();
-                }
-                if (length < buffer.size())
-                {
-                    buffer.resize(length);
-                    return std::filesystem::path(buffer).parent_path();
-                }
-                buffer.resize(buffer.size() * 2);
-            }
-#elif defined(__APPLE__)
-            std::uint32_t size = 0;
-            _NSGetExecutablePath(nullptr, &size);
-            std::string buffer(size, '\0');
-            if (_NSGetExecutablePath(buffer.data(), &size) != 0)
-            {
-                return std::filesystem::current_path();
-            }
-            return std::filesystem::weakly_canonical(buffer.c_str()).parent_path();
-#else
-            std::error_code error;
-            const auto path = std::filesystem::read_symlink("/proc/self/exe", error);
-            return error ? std::filesystem::current_path() : path.parent_path();
-#endif
         }
 
         // A load request taken apart: the file resolved against the root, its label, and the key both make.
@@ -335,6 +289,18 @@ namespace Fenrir
                 Serialisation::FromTree(tree, *into.type, registry, slots, into.value, "", logger);
             assert(copied.status == Serialisation::BridgeStatus::Succeeded && copied.diagnostics.empty() &&
                    "a value's own tree reads back whole");
+        }
+
+        // Keeps what the image file `key`'s sidecar gave its import, for later loads to report, and watches the sidecar
+        // as `stamp` when `watch` (ADR-0084).
+        void KeepImageSidecar(Detail::AssetStoreState& state, const std::string& key, Detail::ImportSidecar sidecar,
+                              std::optional<ReloadWatcher::Stamp> stamp, bool watch)
+        {
+            state.sidecars.insert_or_assign(key, std::move(sidecar));
+            if (watch && state.watcher)
+            {
+                state.watcher->TrackSidecar(key, Detail::AssetKind::Image, stamp, ReloadWatcher::Clock::now());
+            }
         }
 
         // Logs that the changed file `path` did not reload as a `kind`, and why: its assets keep what they loaded.
@@ -858,21 +824,18 @@ namespace Fenrir
             return fail(LoadFailure::ImportFailed, std::move(problem));
         }
         const Detail::AssetSlot slot = Detail::InsertAsset(table, std::move(data), owner, resolved.key);
-        if (kind == Detail::AssetKind::Image)
-        {
-            // Reported by this load and every later one, as a model file's sidecar is.
-            diagnostics = sidecar.diagnostics;
-            m_state->sidecars.insert_or_assign(resolved.key, std::move(sidecar));
-        }
         if (m_state->watcher)
         {
             m_state->watcher->Track(resolved.key, RootRelative(m_state->root, resolved.file).value_or(resolved.key),
                                     kind, stamp, ReloadWatcher::Clock::now());
-            // An image outside the root reads no sidecar (ImportFileAsset), so has none to watch.
-            if (kind == Detail::AssetKind::Image && RootRelative(m_state->root, resolved.file))
-            {
-                m_state->watcher->TrackSidecar(resolved.key, kind, sidecarStamp, ReloadWatcher::Clock::now());
-            }
+        }
+        if (kind == Detail::AssetKind::Image)
+        {
+            // Reported by this load and every later one, as a model file's sidecar is. An image outside the root reads
+            // no sidecar (ImportFileAsset), so has none to watch.
+            diagnostics = sidecar.diagnostics;
+            KeepImageSidecar(*m_state, resolved.key, std::move(sidecar), sidecarStamp,
+                             RootRelative(m_state->root, resolved.file).has_value());
         }
         return slot;
     }
@@ -1543,11 +1506,8 @@ namespace Fenrir
         }
         if (kind == Detail::AssetKind::Image)
         {
-            m_state->sidecars.insert_or_assign(fileKey, std::move(sidecar));
-            if (m_state->watcher && m_state->watcher->WatchesSidecarOf(fileKey))
-            {
-                m_state->watcher->TrackSidecar(fileKey, kind, sidecarStamp, ReloadWatcher::Clock::now());
-            }
+            KeepImageSidecar(*m_state, fileKey, std::move(sidecar), sidecarStamp,
+                             Detail::WatchesSidecarOf(*m_state, fileKey));
         }
         if (ReplaceSlot(kind, slot, std::move(data)))
         {

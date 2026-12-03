@@ -85,7 +85,7 @@ namespace Fenrir
             if (!(options.scale > 0.0f) || !std::isfinite(options.scale))
             {
                 Detail::Record({.severity = Serialisation::DiagnosticSeverity::Error,
-                                .path = assetPath + std::string(Detail::SidecarSuffix),
+                                .path = Detail::SidecarPathOf(assetPath),
                                 .message = std::format("expected `scale`, a positive number, found {}; it is read as 1",
                                                        options.scale)},
                                *state.logger, diagnostics);

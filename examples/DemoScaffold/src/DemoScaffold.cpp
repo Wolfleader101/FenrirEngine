@@ -243,7 +243,8 @@ namespace FenrirDemo
             const auto frames = digits ? static_cast<std::uint32_t>(std::stoul(smoke)) : 0u;
             if (frames == 0)
             {
-                AddProblem(problems, "FENRIR_DEMO_SMOKE=" + smoke + " is not a positive number of frames; not a smoke run");
+                AddProblem(problems,
+                           "FENRIR_DEMO_SMOKE=" + smoke + " is not a positive number of frames; not a smoke run");
             }
             else
             {
@@ -268,6 +269,17 @@ namespace FenrirDemo
         return options;
     }
 
+    namespace
+    {
+        // `argument`, as the platform's `argv` spells it, in UTF-8. Windows spells `argv` in the system code page, not
+        // UTF-8, so it goes through `std::filesystem::path`'s narrow conversion, which reads that code page.
+        std::string ArgumentText(std::string_view argument)
+        {
+            const std::u8string text = std::filesystem::path(std::string(argument)).u8string();
+            return {text.begin(), text.end()};
+        }
+    } // namespace
+
     DemoRunOptions DemoRunOptions::FromCommandLine(int argc, const char* const* argv,
                                                    std::vector<std::string>* problems)
     {
@@ -278,9 +290,10 @@ namespace FenrirDemo
             const bool project = argument == "--project";
             if (!project && argument != "--set")
             {
-                AddProblem(problems, std::format("the argument '{}' is neither --project <path> nor --set Type.field=value; "
-                                    "ignored",
-                                    argument));
+                AddProblem(problems,
+                           std::format("the argument '{}' is neither --project <path> nor --set Type.field=value; "
+                                       "ignored",
+                                       argument));
                 continue;
             }
             if (i + 1 >= argc)
@@ -291,11 +304,11 @@ namespace FenrirDemo
             const std::string_view value = argv[++i];
             if (project)
             {
-                options.project = std::filesystem::path(std::u8string(value.begin(), value.end()));
+                options.project = std::filesystem::path(std::string(value));
             }
             else
             {
-                options.overrides.emplace_back(value);
+                options.overrides.push_back(ArgumentText(value));
             }
         }
         return options;
@@ -326,38 +339,8 @@ namespace FenrirDemo
             store.Unload(loaded.handle);
         }
 
-        /** @brief A logger that drops every line: the one an empty project is read through. */
-        class SilentLogger : public Fenrir::ILogger
-        {
-          public:
-            void AddLogger(std::shared_ptr<ILogger>) override
-            {
-            }
-            void RemoveLogger(std::shared_ptr<ILogger>) override
-            {
-            }
-
-          protected:
-            void LogImpl(std::string_view) override
-            {
-            }
-            void InfoImpl(std::string_view) override
-            {
-            }
-            void WarnImpl(std::string_view) override
-            {
-            }
-            void ErrorImpl(std::string_view) override
-            {
-            }
-            void FatalImpl(std::string_view) override
-            {
-            }
-        };
-
         // The project `run.project` names, read with its overrides and logged through the app's logger. With no
-        // `--project`, an empty project, every Get giving its defaults: Project has no empty form, so it is a read of no
-        // file, through a logger that keeps that read's error quiet.
+        // `--project`, an empty project, every Get giving its defaults.
         Fenrir::Project LoadProject(Fenrir::App& app, const DemoRunOptions& run)
         {
             if (run.project)
@@ -369,9 +352,7 @@ namespace FenrirDemo
                 app.Logger()->Warn("--set needs --project, as it sets the project's top layer; {} --set ignored",
                                    run.overrides.size());
             }
-            // Static, as the project must not outlive its logger.
-            static SilentLogger silent;
-            return Fenrir::Project::Load({}, {}, silent);
+            return Fenrir::Project::Empty(*app.Logger());
         }
     } // namespace
 
@@ -1091,14 +1072,7 @@ namespace FenrirDemo
 
         state->renderer = Fenrir::Renderer::Install(app, renderer);
 #ifdef FENRIR_DEMO_SCRIPTING
-        // Beside the executable, where fenrir_add_demo_app puts the scripts, not beside the asset root, which a
-        // project may move. One a project file sets is relative to that file.
-        Fenrir::ScriptingConfig scriptingDefaults;
-        if (!state->config.scriptAssembly.empty())
-        {
-            scriptingDefaults.scriptAssembly = Detail::ExecutableDirectory() / state->config.scriptAssembly;
-        }
-        Fenrir::ScriptingConfig scripting = project.Get<Fenrir::ScriptingConfig>(std::move(scriptingDefaults));
+        Fenrir::ScriptingConfig scripting = Detail::DemoScriptingConfig(project, state->config.scriptAssembly);
 #endif
         // FenrirUI for every demo app, and the kit over it, before the app's packages, whose roots may need it.
         state->ui = Fenrir::UI::Install(app, Fenrir::UIConfig{project.Get<Fenrir::UISettings>()});

@@ -280,6 +280,14 @@ namespace Fenrir::Detail
     /** @brief What an import sidecar's path adds to its source's (ADR-0084): `wall.png.import.json5`. */
     inline constexpr std::string_view SidecarSuffix = ".import.json5";
 
+    /** @brief The asset path of the import sidecar beside the file at the asset path `assetPath`. */
+    [[nodiscard]] inline std::string SidecarPathOf(std::string_view assetPath)
+    {
+        std::string sidecar(assetPath);
+        sidecar += SidecarSuffix;
+        return sidecar;
+    }
+
     /**
      * @brief Reads the import sidecar of the file at `assetPath`, `<assetPath>.import.json5`, through the store's
      * asset source, into `value`, an instance of `type` holding its defaults (ADR-0084): through the app's registry,

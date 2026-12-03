@@ -11,8 +11,12 @@ target_link_libraries(FenrirWindowProbe PUBLIC FenrirWindow PRIVATE SDL3::SDL3-s
 target_include_directories(FenrirWindowProbe PRIVATE ../src)
 
 add_executable(FenrirWindowTests PublicHeaders.cpp WindowTestApp.hpp Installs.cpp Windows.cpp Services.cpp
-                                 Surfaces.cpp WindowInput.cpp TextInput.cpp)
+                                 Surfaces.cpp WindowInput.cpp TextInput.cpp ProjectFile.cpp)
 target_link_libraries(FenrirWindowTests PRIVATE FenrirWindowProbe Catch2::Catch2WithMain)
+# WindowConfig read from a project file through FenrirAssets's Project (ADR-0084).
+target_link_libraries(FenrirWindowTests PRIVATE FenrirAssets)
+target_compile_definitions(FenrirWindowTests
+                           PRIVATE FENRIR_WINDOW_PROJECT_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/window.project.json5")
 
 # Everything that needs no display.
 add_test(NAME FenrirWindow COMMAND FenrirWindowTests "~[display]~[no-video]")

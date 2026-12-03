@@ -26,6 +26,10 @@ add_executable(FenrirRendererTests PublicHeaders.cpp CoreHeaders.cpp Device.cpp 
                                    GoldenComparison.cpp CullProbe.hpp DeviceTest.hpp DrawLists2D.hpp FakeSurface.hpp
                                    RecordingLogger.hpp RendererProbe.hpp RendererTestApp.hpp SkinningTestApp.hpp)
 target_include_directories(FenrirRendererTests PRIVATE ../src)
+# RendererConfig read from a project file through FenrirAssets's Project (ADR-0084).
+target_sources(FenrirRendererTests PRIVATE ProjectFile.cpp)
+target_compile_definitions(FenrirRendererTests
+                           PRIVATE FENRIR_RENDERER_PROJECT_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/renderer.project.json5")
 # The OpenGL backend too, for the cases where it cannot start: they need no GPU.
 # FenrirSkeleton as the skinning source the skinned tests draw from: the tests link it, the renderer never does
 # (ADR-0041).

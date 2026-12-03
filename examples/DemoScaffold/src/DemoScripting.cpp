@@ -4,12 +4,14 @@
 #include <utility>
 
 #include "FenrirAssetsScripting/AssetsScripting.hpp"
+#include "FenrirCore/ExecutableDirectory.hpp"
 #include "FenrirDebugDrawScripting/DebugDrawScripting.hpp"
 #include "FenrirDemoScaffold/DemoScaffold.hpp"
 #include "FenrirInputScripting/InputScripting.hpp"
 #include "FenrirRendererScripting/RendererScripting.hpp"
 #include "FenrirScripting/ComponentRegistry.hpp"
 #include "FenrirScripting/Generated/FenrirScriptingMappings.hpp"
+#include "FenrirScripting/Generated/FenrirScriptingTypes.hpp"
 #include "FenrirWindowScripting/WindowScripting.hpp"
 
 #ifdef FENRIR_DEMO_UI_SCRIPTING
@@ -64,5 +66,15 @@ namespace FenrirDemo::Detail
 #endif
         extensions.push_back(std::move(scaffold));
         return extensions;
+    }
+
+    Fenrir::ScriptingConfig DemoScriptingConfig(Fenrir::Project& project, const std::filesystem::path& scriptAssembly)
+    {
+        Fenrir::ScriptingConfig defaults;
+        if (!scriptAssembly.empty())
+        {
+            defaults.scriptAssembly = Fenrir::ExecutableDirectory() / scriptAssembly;
+        }
+        return project.Get<Fenrir::ScriptingConfig>(std::move(defaults));
     }
 } // namespace FenrirDemo::Detail

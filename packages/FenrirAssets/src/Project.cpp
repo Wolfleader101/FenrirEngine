@@ -232,15 +232,17 @@ namespace Fenrir
                                LayerName(set == layers.end() ? Layer::Default : set->second));
         }
 
-        // The member of `object` a field named `field` reads from: its own name first, then each former name in the
-        // order the field lists them, as `FromTree` claims them. Null when none is there.
-        const Ser::Value* MemberFor(const Ser::Object& object, const FieldInfo& field)
+        // The member of `object` under `name`, or else under each of its `formerly` names in order; null when none is
+        // there. A field's member, as `FromTree` claims it when no other field of the type has that name now, and a
+        // type's entry in a layer's `data`.
+        const Ser::Value* FindNamed(const Ser::Object& object, std::string_view name,
+                                    std::span<const std::string_view> formerly)
         {
-            if (const Ser::Value* found = object.Find(field.name))
+            if (const Ser::Value* found = object.Find(name))
             {
                 return found;
             }
-            for (const std::string_view former : field.formerly)
+            for (const std::string_view former : formerly)
             {
                 if (const Ser::Value* found = object.Find(former))
                 {
@@ -277,7 +279,7 @@ namespace Fenrir
                 {
                     return;
                 }
-                const Ser::Value* node = MemberFor(m_object, field);
+                const Ser::Value* node = FindNamed(m_object, field.name, field.formerly);
                 if (node == nullptr)
                 {
                     return;
@@ -319,7 +321,7 @@ namespace Fenrir
                 {
                     return;
                 }
-                if (const Ser::Value* node = MemberFor(m_object, field))
+                if (const Ser::Value* node = FindNamed(m_object, field.name, field.formerly))
                 {
                     ResolvePaths(value, *node, m_directory);
                 }
@@ -475,14 +477,25 @@ namespace Fenrir
                            *logger, diagnostics);
         }
 
-        // Reads the envelope in `layer.file` into `layer.data`; false when it could not be read, with one error.
-        bool ReadFile(LayerData& layer)
+        // What reading a layer file came to.
+        enum class FileRead
+        {
+            // It could not be opened; nothing is reported, so the caller says what that means.
+            Unopened,
+            // It opened but is no tree or no project envelope: one located error is reported, and it sets nothing.
+            Unreadable,
+            // It read, perhaps in part, with a located diagnostic for each part that did not.
+            Read,
+        };
+
+        // Reads the envelope in `layer.file` into `layer.data`.
+        FileRead ReadFile(LayerData& layer)
         {
             std::error_code error;
             std::ifstream stream(layer.file, std::ios::binary);
             if (!stream || std::filesystem::is_directory(layer.file, error))
             {
-                return false;
+                return FileRead::Unopened;
             }
             const std::string text{std::istreambuf_iterator<char>(stream), std::istreambuf_iterator<char>()};
             layer.found = true;
@@ -491,7 +504,7 @@ namespace Fenrir
             Detail::Append(diagnostics, std::move(read.diagnostics));
             if (!read.tree)
             {
-                return true;
+                return FileRead::Unreadable;
             }
             Ser::Value& root = *read.tree;
             Ser::Value* data = nullptr;
@@ -499,7 +512,7 @@ namespace Fenrir
             {
                 Report(Ser::DiagnosticSeverity::Error, layer.path, problem->node, root,
                        std::format("{}; the file sets nothing", problem->message));
-                return true;
+                return FileRead::Unreadable;
             }
             if (const Ser::Value* sub = root.AsObject().Find("sub"))
             {
@@ -508,7 +521,7 @@ namespace Fenrir
             }
             if (data == nullptr)
             {
-                return true;
+                return FileRead::Read;
             }
             for (Ser::Member& member : data->AsObject().members)
             {
@@ -521,19 +534,26 @@ namespace Fenrir
                 }
                 layer.data.members.push_back(std::move(member));
             }
-            return true;
+            return FileRead::Read;
         }
 
-        // The layer file `file` above the ones before, when it exists: one that does not is absent, with no diagnostic.
-        void AddOptionalFile(Layer layer, std::filesystem::path file)
+        // The layer of the file `file` above the ones before, not yet read.
+        LayerData& AddFileLayer(Layer layer, std::filesystem::path file)
         {
             LayerData& added = layers.emplace_back();
             added.layer = layer;
             added.path = Detail::Utf8Text(file);
             added.directory = file.parent_path();
             added.file = std::move(file);
+            return added;
+        }
+
+        // The layer file `file` above the ones before, when it exists: one that does not is absent, with no diagnostic.
+        void AddOptionalFile(Layer layer, std::filesystem::path file)
+        {
+            LayerData& added = AddFileLayer(layer, std::move(file));
             std::error_code error;
-            if (std::filesystem::exists(added.file, error) && !ReadFile(added))
+            if (std::filesystem::exists(added.file, error) && ReadFile(added) == FileRead::Unopened)
             {
                 Fail(added.path, "the file could not be read; it sets nothing");
             }
@@ -682,23 +702,6 @@ namespace Fenrir
             return log;
         }
 
-        // The entry of `type` in `data`, under its canonical name or a former one; null when there is none.
-        static const Ser::Value* EntryOf(const Ser::Object& data, const TypeDescription& type)
-        {
-            if (const Ser::Value* found = data.Find(type.name))
-            {
-                return found;
-            }
-            for (const std::string_view former : type.formerly)
-            {
-                if (const Ser::Value* found = data.Find(former))
-                {
-                    return found;
-                }
-            }
-            return nullptr;
-        }
-
         // Upgrades each layer's entry of `type` to its version, once: what every `Get<T>` of the type then reads.
         Settled Settle(const TypeDescription& type)
         {
@@ -706,7 +709,7 @@ namespace Fenrir
             for (std::size_t index = 0; index < layers.size(); ++index)
             {
                 const LayerData& layer = layers[index];
-                const Ser::Value* entry = EntryOf(layer.data, type);
+                const Ser::Value* entry = FindNamed(layer.data, type.name, type.formerly);
                 if (entry == nullptr)
                 {
                     continue;
@@ -781,13 +784,14 @@ namespace Fenrir
             file = path;
         }
 
-        State::LayerData& project = state->layers.emplace_back();
-        project.path = Detail::Utf8Text(file);
-        project.directory = file.parent_path();
-        project.file = file;
-        if (!state->ReadFile(project))
+        State::LayerData& project = state->AddFileLayer(Layer::Project, file);
+        const State::FileRead read = state->ReadFile(project);
+        if (read != State::FileRead::Read)
         {
-            state->Fail(project.path, "the project file could not be read; every setting keeps its default");
+            if (read == State::FileRead::Unopened)
+            {
+                state->Fail(project.path, "the project file could not be read; every setting keeps its default");
+            }
             state->layers.clear();
             return Project(std::move(state));
         }
@@ -812,6 +816,11 @@ namespace Fenrir
         state->Merge();
         logger.Info("{}", state->Stack());
         return Project(std::move(state));
+    }
+
+    Project Project::Empty(ILogger& logger)
+    {
+        return Project(std::make_unique<State>(logger));
     }
 
     void Project::Fill(const TypeDescription& type, void* value)

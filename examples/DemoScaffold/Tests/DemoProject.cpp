@@ -20,6 +20,15 @@
 #include "FenrirAssets/Generated/FenrirAssetsTypes.hpp"
 #include "FenrirAssets/Project.hpp"
 
+#ifdef FENRIR_DEMO_TESTS_PHYSICS
+#include "FenrirPhysics/Generated/FenrirPhysicsTypes.hpp"
+#include "FenrirPhysics/Physics.hpp"
+#endif
+#ifdef FENRIR_DEMO_SCRIPTING
+#include "DemoScripting.hpp"
+#include "FenrirCore/ExecutableDirectory.hpp"
+#endif
+
 using namespace DemoScaffoldTests;
 
 namespace
@@ -120,9 +129,8 @@ TEST_CASE("With no arguments the command line sets no project and no override", 
 TEST_CASE("An unknown argument is one problem, and the arguments around it still read", "[demo][project]")
 {
     std::vector<std::string> problems;
-    const FenrirDemo::DemoRunOptions run =
-        Parse({"Demo.exe", "--set", "Fenrir::ProjectConfig.name=Demo", "--fast", "--project", "a.project.json5"},
-              problems);
+    const FenrirDemo::DemoRunOptions run = Parse(
+        {"Demo.exe", "--set", "Fenrir::ProjectConfig.name=Demo", "--fast", "--project", "a.project.json5"}, problems);
 
     INFO("the unknown argument is one problem, naming it");
     REQUIRE(problems.size() == 1);
@@ -186,6 +194,20 @@ TEST_CASE("A smoke run through --project takes the asset root and the project's 
     REQUIRE(exitCode == 0);
 }
 
+TEST_CASE("A smoke run through RendererDemo's project file logs the stack with the file's fields", "[demo][project]")
+{
+    DemoTestApp test({EmptyScene("Only")}, SmokeFrom(FENRIR_RENDERER_DEMO_PROJECT));
+
+    INFO("each field the file sets is logged with its value and its layer");
+    REQUIRE(test.logged->InfoContains("Fenrir::ProjectConfig.name = \"RendererDemo\" (project)"));
+    REQUIRE(test.logged->InfoContains("Fenrir::WindowConfig.title = \"Fenrir RendererDemo\" (project)"));
+    REQUIRE(test.logged->InfoContains("Fenrir::RendererConfig.msaa = 4 (project)"));
+
+    const int exitCode = test.demo.Run();
+    INFO("the smoke run passes");
+    REQUIRE(exitCode == 0);
+}
+
 TEST_CASE("A --set is the project's top layer, over the file", "[demo][project]")
 {
     const TempDirectory directory;
@@ -206,6 +228,75 @@ TEST_CASE("A --set is the project's top layer, over the file", "[demo][project]"
     REQUIRE(std::filesystem::weakly_canonical(test.app.GetResource<Fenrir::AssetStore>().Root()) ==
             std::filesystem::weakly_canonical(directory.Path() / "content"));
 }
+
+#ifdef FENRIR_DEMO_TESTS_PHYSICS
+TEST_CASE("An app's packages install from the project: PhysicsConfig's layers come from the file", "[demo][project]")
+{
+    const TempDirectory directory;
+    const std::filesystem::path project = directory.Write("physics.project.json5", R"({
+  format: 1,
+  type: "Fenrir::Project",
+  version: 1,
+  data: {
+    "Fenrir::PhysicsConfig": {collisionLayers: [{name: "Ground"}, {name: "Props"}]},
+  },
+})");
+    const Fenrir::Physics* installed = nullptr;
+    // As PhysicsDemo's main installs it, with the scaffold keeping it alive and destroying it before the App.
+    DemoTestApp test({EmptyScene("Only")}, SmokeFrom(project), {}, [&](FenrirDemo::DemoConfig& config) {
+        config.installPackages = [&installed](Fenrir::App& app, Fenrir::Project& loaded) -> std::shared_ptr<void> {
+            auto physics =
+                std::make_shared<Fenrir::Physics>(Fenrir::Physics::Install(app, loaded.Get<Fenrir::PhysicsConfig>()));
+            installed = physics.get();
+            return physics;
+        };
+    });
+
+    INFO("physics is installed");
+    REQUIRE(installed != nullptr);
+    INFO("with the collision layers the project file names, in its order");
+    REQUIRE(installed->Layers().Name(0) == "Ground");
+    REQUIRE(installed->Layers().Name(1) == "Props");
+}
+#endif
+
+#ifdef FENRIR_DEMO_SCRIPTING
+TEST_CASE("An app's script assembly is beside the executable, though the project moves the asset root",
+          "[demo][project]")
+{
+    const TempDirectory directory;
+    RecordingLogger logger(std::make_shared<LoggedMessages>());
+    Fenrir::Project project = Fenrir::Project::Load(directory.Write("probe.project.json5", probeProject), {}, logger);
+
+    const Fenrir::ScriptingConfig scripting =
+        FenrirDemo::Detail::DemoScriptingConfig(project, "scripts/Probe.Scripts.dll");
+
+    INFO("the asset root moves to content/ beside the file");
+    REQUIRE(project.Get<Fenrir::AssetsConfig>().root.filename() == "content");
+    INFO("the scripts stay where fenrir_add_demo_app puts them, beside the executable");
+    REQUIRE(scripting.scriptAssembly == Fenrir::ExecutableDirectory() / "scripts/Probe.Scripts.dll");
+}
+
+TEST_CASE("A script assembly a project file sets is relative to that file", "[demo][project]")
+{
+    const TempDirectory directory;
+    RecordingLogger logger(std::make_shared<LoggedMessages>());
+    Fenrir::Project project = Fenrir::Project::Load(directory.Write("scripted.project.json5", R"({
+  format: 1,
+  type: "Fenrir::Project",
+  version: 1,
+  data: {"Fenrir::ScriptingConfig": {scriptAssembly: "bin/Game.dll"}},
+})"),
+                                                    {}, logger);
+
+    const Fenrir::ScriptingConfig scripting =
+        FenrirDemo::Detail::DemoScriptingConfig(project, "scripts/Probe.Scripts.dll");
+
+    INFO("the file's path wins over the app's, resolved beside the file");
+    REQUIRE(std::filesystem::weakly_canonical(scripting.scriptAssembly) ==
+            std::filesystem::weakly_canonical(directory.Path() / "bin/Game.dll"));
+}
+#endif
 
 TEST_CASE("A --project naming a missing file makes Run return non-zero without running", "[demo][project]")
 {

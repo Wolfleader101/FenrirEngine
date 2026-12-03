@@ -6,6 +6,8 @@
 #include <filesystem>
 #include <vector>
 
+#include "FenrirAssets/Project.hpp"
+#include "FenrirScripting/Scripting.hpp"
 #include "FenrirScripting/ScriptingExtension.hpp"
 
 namespace FenrirDemo::Detail
@@ -19,8 +21,10 @@ namespace FenrirDemo::Detail
     [[nodiscard]] std::vector<Fenrir::ScriptingExtension> DemoScriptingExtensions();
 
     /**
-     * @brief The running executable's directory, where fenrir_add_demo_app puts an app's scripts
-     * (DemoConfig::scriptAssembly): the working directory if the platform cannot say. Defined in DemoExecutable.cpp.
+     * @brief The scripting config the project gives over the scaffold's defaults: `scriptAssembly`, the app's
+     * (DemoConfig::scriptAssembly), beside the running executable, where fenrir_add_demo_app puts the scripts, not
+     * beside the asset root, which a project may move. One the project file sets is relative to that file.
      */
-    [[nodiscard]] std::filesystem::path ExecutableDirectory();
+    [[nodiscard]] Fenrir::ScriptingConfig DemoScriptingConfig(Fenrir::Project& project,
+                                                              const std::filesystem::path& scriptAssembly);
 } // namespace FenrirDemo::Detail

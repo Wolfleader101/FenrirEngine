@@ -155,6 +155,7 @@ TEST_CASE("Paths a project file sets resolve against its directory wherever they
     defaults.grading.strength = 0.25f;
     const GraphicsSettings graphics = project.Get<GraphicsSettings>(defaults);
 
+    INFO("a field that is no path reads as it is");
     REQUIRE(graphics.shadowResolution == 2048);
     INFO("a path field");
     REQUIRE(graphics.skybox.generic_string() == test.Beside("sky/day.hdr"));
@@ -287,6 +288,32 @@ TEST_CASE("A file that is no project envelope is one error and sets nothing", "[
     REQUIRE(CountContaining(*test.errors, "Fenrir::Project") == 1);
     REQUIRE(project.Diagnostics().size() == 1);
     REQUIRE(project.Diagnostics()[0].line == 3);
+}
+
+TEST_CASE("A project file that does not parse is one error, and the project holds nothing", "[assets][project]")
+{
+    ProjectTest test;
+    test.root.Write("game.project.json5", R"({
+  format: 1,
+  type: "Fenrir::Project",
+  data: {"Fenrir::ProjectConfig": {name: "Broken"
+)");
+    test.root.Write("game.project.local.json5", R"({
+  format: 1,
+  type: "Fenrir::Project",
+  version: 1,
+  data: {"Fenrir::ProjectConfig": {name: "Local"}},
+})");
+    Fenrir::Project project = test.Load("game.project.json5");
+
+    INFO("one error, the reader's, naming the file");
+    REQUIRE(test.errors->size() == 1);
+    REQUIRE(CountContaining(*test.errors, "game.project.json5") == 1);
+    REQUIRE(project.Diagnostics().size() == 1);
+    INFO("the layers above it are not read, so the caller's defaults stand");
+    REQUIRE(project.Get<Fenrir::ProjectConfig>().name.empty());
+    INFO("the project holds no file, as a missing one does");
+    REQUIRE(project.File().empty());
 }
 
 TEST_CASE("An upgrader registered on the project raises an older entry", "[assets][project]")
