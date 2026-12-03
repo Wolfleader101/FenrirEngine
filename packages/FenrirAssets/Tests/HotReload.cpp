@@ -806,20 +806,14 @@ namespace
     constexpr std::string_view ModelSidecarPath = "models/scene.glb.import.json5";
     constexpr std::string_view ImageSidecarPath = "images/icon.png.import.json5";
 
-    // An import sidecar's envelope (ADR-0084) of the options type `type`, holding `data`, its fields.
-    std::string SidecarText(std::string_view type, std::string_view data)
-    {
-        return std::format("{{\n  format: 1,\n  type: \"{}\",\n  version: 1,\n  data: {},\n}}\n", type, data);
-    }
-
     std::string ModelSidecar(std::string_view data)
     {
-        return SidecarText("Fenrir::ModelImportOptions", data);
+        return AssetsTest::SidecarEnvelope("Fenrir::ModelImportOptions", data);
     }
 
     std::string ImageSidecar(std::string_view data)
     {
-        return SidecarText("Fenrir::ImageImportOptions", data);
+        return AssetsTest::SidecarEnvelope("Fenrir::ImageImportOptions", data);
     }
 
     bool Near(const Fenrir::Math::Vec3& a, const Fenrir::Math::Vec3& b)
@@ -936,6 +930,7 @@ TEST_CASE("A broken sidecar edit reimports with what read, and says why once",
     root.Copy(Fixtures() / "models/scene.glb", SidecarModelPath);
     DataApp test(Watching(root));
     const Fenrir::AssetHandle<Fenrir::Model> model = LoadSidecarModel(test);
+    INFO("with no sidecar, the model keeps its images");
     REQUIRE_FALSE(test.store.TryGet(model)->images.empty());
     const std::uint32_t revision = test.store.Revision(model);
 
@@ -948,13 +943,13 @@ TEST_CASE("A broken sidecar edit reimports with what read, and says why once",
     REQUIRE(Near(RootPosition(test, model), {1.0f, 2.0f, 3.0f}));
     REQUIRE(test.store.Revision(model) == revision + 1);
     REQUIRE(TimesReloaded(test, model) == 1);
-    INFO("the sidecar's diagnostic is logged, naming the sidecar");
-    REQUIRE(CountContaining(*test.errors, "scene.glb.import.json5") >= 1);
-    const std::size_t logged = test.errors->size();
+    INFO("the sidecar's one diagnostic is logged once, naming the sidecar");
+    REQUIRE(CountContaining(*test.errors, "scene.glb.import.json5") == 1);
+    REQUIRE(test.errors->size() == 1);
 
     RunFrames(test, 3);
     INFO("three frames more log nothing again, and reimport nothing");
-    REQUIRE(test.errors->size() == logged);
+    REQUIRE(test.errors->size() == 1);
     REQUIRE(test.store.Revision(model) == revision + 1);
 }
 
@@ -981,6 +976,7 @@ TEST_CASE("Freeing a model or image file's last asset drops its sidecar's watch"
     REQUIRE_FALSE(Fenrir::AssetsProbe::WatchesSidecarOf(test.store, ImagePath));
     root.Write(ModelSidecarPath, ModelSidecar("{ scale: 0.5 }"));
     RunFrames(test, 2);
+    INFO("a sidecar written after reloads nothing, and logs nothing");
     REQUIRE(test.store.Reloaded().empty());
     REQUIRE(test.errors->empty());
 }
@@ -990,6 +986,29 @@ TEST_CASE("With hotReload off, no sidecar is watched", "[assets][reload][import-
     TempRoot root;
     root.Copy(Fixtures() / "fourbytwo.png", ImagePath);
     DataApp test(Watching(root, false));
+    INFO("the image loads, and its sidecar is not watched");
     REQUIRE(test.store.Load<Fenrir::Image>(ImagePath, Fenrir::AssetOwner::App()).Ok());
     REQUIRE_FALSE(Fenrir::AssetsProbe::WatchesSidecarOf(test.store, ImagePath));
+}
+
+TEST_CASE("A deleted sidecar reimports nothing until it has stayed gone for the debounce",
+          "[assets][models][reload][import-options]")
+{
+    TempRoot root;
+    root.Copy(Fixtures() / "models/scene.glb", SidecarModelPath);
+    root.Write(ModelSidecarPath, ModelSidecar("{ scale: 0.5 }"));
+    Fenrir::AssetsConfig config = Watching(root);
+    // Far longer than the test runs, as an editor saving by deleting and renaming takes far less.
+    config.reloadDebounce = 60'000;
+    DataApp test(config);
+    const Fenrir::AssetHandle<Fenrir::Model> model = LoadSidecarModel(test);
+    const std::uint32_t revision = test.store.Revision(model);
+
+    fs::remove(root.Path() / ModelSidecarPath);
+    RunFrames(test, 3);
+
+    INFO("the model keeps the sidecar's scale, at the same revision, with no warning");
+    REQUIRE(Near(RootPosition(test, model), {0.5f, 1.0f, 1.5f}));
+    REQUIRE(test.store.Revision(model) == revision);
+    REQUIRE(test.warnings->empty());
 }

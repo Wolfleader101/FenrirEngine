@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -111,9 +112,9 @@ namespace Fenrir::Detail
          * fails is tried again only when the file changes again) and named to `reload`, once this poll has looked at
          * every file, by its key and kind. `reload` may load files, which are watched, or free them, which are not.
          * A changed, settled sidecar is named to `reload` by its file's key and kind, once however many of the two
-         * changed; a deleted sidecar is a change too, which reimports with the default options, and is not warned
-         * about. Then each changed, settled scene file is named to `patch` by its key, after every asset file's reload,
-         * so a scene patched reads the assets just reloaded.
+         * changed; a deleted sidecar is a change too once it has stayed gone for the debounce, which reimports with
+         * the default options, and is not warned about. Then each changed, settled scene file is named to `patch` by
+         * its key, after every asset file's reload, so a scene patched reads the assets just reloaded.
          */
         void Poll(ReloadWatcher::Clock::time_point now, ILogger& logger,
                   const std::function<void(const std::string& key, AssetKind kind)>& reload,
@@ -129,8 +130,8 @@ namespace Fenrir::Detail
             ReloadWatcher watcher;
             // Set while the file cannot be looked at, so its going is warned about once.
             bool missing = false;
-            // An import sidecar's watch: its going is a change rather than a warning.
-            bool sidecar = false;
+            // For an import sidecar seen gone, when it was first seen so: its going is a change once it stays gone.
+            std::optional<ReloadWatcher::Clock::time_point> goneSince;
         };
 
         // Starts watching the file at `path` under `key` in `files` as Track describes, or marks a watched one loaded
@@ -139,9 +140,10 @@ namespace Fenrir::Detail
                    std::string name, AssetKind kind, std::optional<ReloadWatcher::Stamp> stamp,
                    ReloadWatcher::Clock::time_point now);
 
-        // Looks at `file` if it is due a look at `now`, warning once when it has gone (or, for a sidecar, taking its
-        // going as a change); whether it changed and settled.
-        [[nodiscard]] static bool Look(WatchedFile& file, ReloadWatcher::Clock::time_point now, ILogger& logger);
+        // Looks at `file` if it is due a look at `now`, warning once when it has gone; whether it changed and settled.
+        // With `goneSettles`, a sidecar's, its going is no warning but a change, once it has stayed gone that long.
+        [[nodiscard]] static bool Look(WatchedFile& file, ReloadWatcher::Clock::time_point now, ILogger& logger,
+                                       std::optional<std::chrono::milliseconds> goneSettles = std::nullopt);
 
         ReloadWatcher::Settings m_settings;
         // Ordered by key, so each poll looks at the files, and reloads them, in the same order.

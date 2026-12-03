@@ -53,7 +53,6 @@ namespace Fenrir::Detail
                                     ReloadWatcher::Clock::time_point now)
     {
         Start(m_sidecars, key, SidecarFileOf(key), key + std::string(SidecarSuffix), kind, stamp, now);
-        m_sidecars.at(key).sidecar = true;
     }
 
     void AssetWatcher::Forget(const std::string& key)
@@ -93,7 +92,8 @@ namespace Fenrir::Detail
         files.emplace(key, std::move(file));
     }
 
-    bool AssetWatcher::Look(WatchedFile& file, ReloadWatcher::Clock::time_point now, ILogger& logger)
+    bool AssetWatcher::Look(WatchedFile& file, ReloadWatcher::Clock::time_point now, ILogger& logger,
+                            std::optional<std::chrono::milliseconds> goneSettles)
     {
         bool looked = false;
         bool found = false;
@@ -105,12 +105,24 @@ namespace Fenrir::Detail
         };
         const auto canBeOpened = [&] { return std::ifstream(file.path, std::ios::binary).is_open(); };
         const ReloadWatcher::Watch watch = file.watcher.Poll(now, lookAtFile, canBeOpened);
-        if (looked && !found && !file.missing && file.sidecar)
+        if (goneSettles && looked && !found && !file.missing)
         {
-            // A deleted sidecar leaves its file the default options, which it reimports with (ADR-0084).
+            // A deleted sidecar leaves its file the default options, which it reimports with (ADR-0084), once it has
+            // stayed gone for the debounce: an editor that saves by deleting and renaming puts it back sooner.
+            const ReloadWatcher::Clock::time_point since = file.goneSince.value_or(now);
+            file.goneSince = since;
+            if (now - since < *goneSettles)
+            {
+                return false;
+            }
+            file.goneSince.reset();
             file.missing = true;
             file.watcher.MarkLoaded(std::nullopt);
             return true;
+        }
+        if (looked && found)
+        {
+            file.goneSince.reset();
         }
         if (looked && !found && !file.missing)
         {
@@ -148,7 +160,7 @@ namespace Fenrir::Detail
         for (auto& [key, file] : m_sidecars)
         {
             // A sidecar's change reimports the file it configures, once though both changed.
-            if (Look(file, now, logger) &&
+            if (Look(file, now, logger, m_settings.debounce) &&
                 std::ranges::find(changed, key, &std::pair<std::string, AssetKind>::first) == changed.end())
             {
                 changed.emplace_back(key, file.kind);

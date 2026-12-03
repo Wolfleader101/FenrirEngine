@@ -868,7 +868,8 @@ namespace Fenrir
         {
             m_state->watcher->Track(resolved.key, RootRelative(m_state->root, resolved.file).value_or(resolved.key),
                                     kind, stamp, ReloadWatcher::Clock::now());
-            if (kind == Detail::AssetKind::Image)
+            // An image outside the root reads no sidecar (ImportFileAsset), so has none to watch.
+            if (kind == Detail::AssetKind::Image && RootRelative(m_state->root, resolved.file))
             {
                 m_state->watcher->TrackSidecar(resolved.key, kind, sidecarStamp, ReloadWatcher::Clock::now());
             }
@@ -1543,7 +1544,10 @@ namespace Fenrir
         if (kind == Detail::AssetKind::Image)
         {
             m_state->sidecars.insert_or_assign(fileKey, std::move(sidecar));
-            m_state->watcher->TrackSidecar(fileKey, kind, sidecarStamp, ReloadWatcher::Clock::now());
+            if (m_state->watcher && m_state->watcher->WatchesSidecarOf(fileKey))
+            {
+                m_state->watcher->TrackSidecar(fileKey, kind, sidecarStamp, ReloadWatcher::Clock::now());
+            }
         }
         if (ReplaceSlot(kind, slot, std::move(data)))
         {

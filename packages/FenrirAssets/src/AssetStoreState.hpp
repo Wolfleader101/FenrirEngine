@@ -289,8 +289,8 @@ namespace Fenrir::Detail
     AssetSlot InsertAsset(AssetTable& table, AssetBox data, OwnerId owner, std::string key);
 
     /**
-     * @brief Whether `state`'s watch keeps a watch on the import sidecar of the file `key` names; never with hot reload
-     * off. Declared here rather than beside AssetWatcher, whose header reaches FenrirCore, so AssetsProbe can ask.
+     * @brief Whether the store watches the import sidecar of the file `key` names; never with hot reload off. Declared
+     * here rather than beside AssetWatcher, whose header reaches FenrirCore, so AssetsProbe can ask.
      */
     [[nodiscard]] bool WatchesSidecarOf(const AssetStoreState& state, const std::string& key);
 
