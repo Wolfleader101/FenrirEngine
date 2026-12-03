@@ -1,0 +1,19 @@
+// The platform layer over stack.project.json5. The three platform files are the same, so the tests pass on each.
+{
+  format: 1,
+  type: "Fenrir::Project",
+  version: 1,
+  data: {
+    "AssetsTest::GraphicsSettings": {
+      version: 2,
+      shadowResolution: 4096,
+      // Merges into the nested struct below: its `lut` stays the project file's.
+      grading: {
+        strength: 0.75,
+      },
+    },
+    "Fenrir::AssetsConfig": {
+      reloadDebounce: 20,
+    },
+  },
+}

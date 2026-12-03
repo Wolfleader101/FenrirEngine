@@ -109,6 +109,27 @@ build one locally only to chase a failure CI reports there.
 | `FENRIR_BUILD_EXAMPLES` | `ON` | Builds the demo apps on the demo scaffold (`examples/DemoScaffold/README.md`): `FenrirDemoScaffold`, `fenrir_add_demo_app`, RendererDemo (`examples/RendererDemo/README.md`), AnimationDemo (`examples/AnimationDemo/README.md`) and LightingDemo (`examples/LightingDemo/README.md`), UIDemo (`examples/UIDemo/README.md`), and, with `FENRIR_ENABLE_SCRIPTING`, ScriptingDemo (`examples/ScriptingDemo/README.md`), and, with `FENRIR_ENABLE_PHYSICS`, PhysicsDemo (`examples/PhysicsDemo/README.md`), with their tests and CTest smoke runs when `FENRIR_BUILD_TESTS` is on. They draw, and the scaffold's demo UI kit is FenrirUI's, so they exist only with `FENRIR_ENABLE_RENDERER` and `FENRIR_ENABLE_UI`. |
 | `FENRIR_FETCH_DEMO_ASSETS` | `OFF` | Downloads the demo apps' large assets at configure time (ADR-0052): every file in `examples/LightingDemo/fetched-assets.json`, about 100 MB of Khronos models, Poly Haven panoramas and textures and an ambientCG map (taken out of its zip), each checked against its SHA-256 (a mismatch fails configure, naming the file), into `FENRIR_DEMO_ASSET_CACHE`, outside the build directory (by default `%LOCALAPPDATA%/FenrirEngine/demo-assets` on Windows, else `$XDG_CACHE_HOME` or `~/.cache`, under `FenrirEngine/demo-assets`), so a clean build does not download again. Without it the scenes that need them say so on screen. Tests and smoke runs never use them. |
 
+### Project file
+
+A game's settings live in its project file, `<name>.project.json5`, beside its asset root (ADR-0084): each package's
+config by its canonical type name, read by `Fenrir::Project::Load` before any `Install` and filled over the code
+defaults by `project.Get<T>()` (`packages/FenrirAssets/include/FenrirAssets/Project.hpp`). Four layers stack above the
+code defaults, each above the one before, and merge field by field (a nested struct by its fields, a list whole):
+
+1. `<name>.project.json5`, committed;
+2. `<name>.project.<platform>.json5`, where the platform is `windows`, `linux` or `macos`, committed;
+3. `<name>.project.local.json5`, your own overrides, such as an asset root elsewhere or a debug flag: never committed,
+   and never written by the engine. The repository's `.gitignore` holds `*.project.local.json5`; a game's own
+   repository needs the same line;
+4. the command line's `--set Type.field.path=value`, such as `--set Fenrir::RendererConfig.vsync=false`: the value is
+   JSON5, and a bare word reads as a string.
+
+A platform or local file that is missing is skipped. A relative path resolves against the directory of the file that
+set it, and a `--set` path against the working directory. At start-up the project logs the stack once: each layer's
+file, found or absent, and each field set, with its value and the layer that set it.
+
+### Generated artefacts
+
 Described packages commit three generated artefacts, which the ordinary build never regenerates:
 
 - an **API description** (`packages/<Package>/api/<Package>.api.json`, ADR-0042), generated from the package's headers by

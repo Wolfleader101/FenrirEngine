@@ -457,3 +457,5 @@ out/
 # Claude Code local files (skills are tracked in .claude/skills; .agents/skills is a symlink to them)
 .claude/settings.local.json
 .claude/worktrees/
+# Project files: a developer's own layer is never committed (ADR-0084)
+*.project.local.json5

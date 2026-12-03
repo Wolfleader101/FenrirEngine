@@ -124,7 +124,7 @@ Everything is in FenrirAssets, except:
 - **Versions and upgraders.**
   - Every settings type here starts at `@version 1`.
   - When a type moves its version, the caller registers its upgraders on the `Project` before `Get<T>`: `project.RegisterUpgrader<T>(fromVersion, upgrader)`, in the format work's upgrader shape, into the project's registry.
-  - A tree at an older version with no upgrader is one error, `Upgrade`'s `MissingStep`. It applies nothing for that type, and the type falls back to the caller's defaults.
+  - A tree at an older version with no upgrader is one error, `Upgrade`'s `MissingStep`, naming its layer's file. That layer's entry is skipped, and the other layers still apply.
 - **Provenance per field.**
   - `Project` records which layer set each field: `Project::Layer { Default, Project, Platform, Local, CommandLine }`, read through `project.Provenance(typeName, fieldPath)`.
   - In a development build, `Load` logs the stack once at `Info` through its logger: each layer's file, found or absent, then each field set above its default, with its value and layer.
@@ -269,7 +269,7 @@ How the tickets stack:
 - **`ProjectConfig`.** `Fenrir::ProjectConfig { name, firstScene }` is where ADR-0084's project name and first scene live, since no package's config holds them. `firstScene` is a plain asset path string, not a `reference`, so loading it is the game's call.
 - **Paths.** With a project file present, an empty `AssetsConfig::root` means `assets/` beside the project file, since ADR-0084 puts the file "beside the asset root". A `--set` path resolves against the working directory, and a layer file's path against that file's directory.
 - **The registry** (the user, 2026-12-01). `Project` owns a private `TypeRegistry`, filled by `Get<T>` from `Describe<T>`, because `FromTree` and the upgraders need a registry and `Load` runs before any `App`. So `Project` is move-only.
-- **Version gaps.** Settings types start at `@version 1`. An older tree with no upgrader is `Upgrade`'s `MissingStep` error and leaves the caller's defaults. Upgraders are registered on the `Project` by the caller before `Get<T>`, and the upgrader test uses a test type at `@version 2`.
+- **Version gaps.** Settings types start at `@version 1`. An older tree with no upgrader is `Upgrade`'s `MissingStep` error, and only that layer's entry is skipped (the user, 2026-12-02): the other layers still apply, and with only one layer the caller's defaults stay. Upgraders are registered on the `Project` by the caller before `Get<T>`, and the upgrader test uses a test type at `@version 2`.
 - **`UISettings`** (the user, 2026-12-01) is described as the seventh config, in ticket 01.
 - **Demo apps** (the user, 2026-12-01). The scaffold hands `Project&` to `installPackages`, so demos that install Physics or Animation fill those configs from the project too.
 - **The script assembly** (the user, 2026-12-01). It resolves by default against the executable's directory, not the asset root.
