@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -16,6 +17,7 @@
 #include "FenrirECS/EntityId.hpp"
 #include "FenrirECS/EntityList.hpp"
 #include "FenrirECS/SceneComponents.hpp"
+#include "FenrirLogger/ILogger.hpp"
 #include "FenrirSerialisation/Bridge.hpp"
 #include "FenrirSerialisation/Diagnostic.hpp"
 #include "FenrirSerialisation/Value.hpp"
@@ -23,7 +25,6 @@
 
 namespace Fenrir
 {
-    class ILogger;
     class TypeRegistry;
     struct FieldInfo;
     struct TypeDescription;
@@ -177,6 +178,35 @@ namespace Fenrir::Detail
     std::size_t ReportEmptied(ReferenceReading& reading, const Serialisation::Value& data, std::string_view path,
                               ILogger& logger, std::vector<Serialisation::Diagnostic>& diagnostics);
 
+    /** @brief A logger that drops everything, for a read whose diagnostics its caller keeps or has already logged. */
+    class NullLogger final : public ILogger
+    {
+      public:
+        void AddLogger(std::shared_ptr<ILogger>) override
+        {
+        }
+        void RemoveLogger(std::shared_ptr<ILogger>) override
+        {
+        }
+
+      protected:
+        void LogImpl(std::string_view) override
+        {
+        }
+        void InfoImpl(std::string_view) override
+        {
+        }
+        void WarnImpl(std::string_view) override
+        {
+        }
+        void ErrorImpl(std::string_view) override
+        {
+        }
+        void FatalImpl(std::string_view) override
+        {
+        }
+    };
+
     /** @brief The envelope's file format version (ADR-0077 §2): the one this reader reads and the writers write. */
     inline constexpr std::uint64_t EnvelopeFormat = 1;
 
@@ -195,8 +225,8 @@ namespace Fenrir::Detail
     /** @brief The scene layout's version, a scene envelope's `version`: ADR-0078's layout is 1. */
     inline constexpr std::uint32_t SceneVersion = 1;
 
-    /** @brief Why a scene envelope is refused: a located error's message, at `node`. */
-    struct SceneEnvelopeProblem
+    /** @brief Why a scene or project envelope is refused: a located error's message, at `node`. */
+    struct EnvelopeProblem
     {
         const Serialisation::Value* node = nullptr;
         std::string message;
@@ -206,8 +236,41 @@ namespace Fenrir::Detail
      * @brief Why `root`, a scene file's tree, is no scene envelope this reader reads (its `format`, `type`, layout
      * `version` and `data` checked in turn); or none, with its `data` in `data`.
      */
-    [[nodiscard]] std::optional<SceneEnvelopeProblem> CheckSceneEnvelope(Serialisation::Value& root,
-                                                                         Serialisation::Value*& data);
+    [[nodiscard]] std::optional<EnvelopeProblem> CheckSceneEnvelope(Serialisation::Value& root,
+                                                                    Serialisation::Value*& data);
+
+    /**
+     * @brief The `type` a project envelope names (ADR-0084). No package registers it: a project file's layout is
+     * `Project`'s own, a map of settings types by canonical name.
+     */
+    inline constexpr std::string_view ProjectTypeName = "Fenrir::Project";
+
+    /** @brief The project layout's version, a project envelope's `version`: the layout is 1. */
+    inline constexpr std::uint32_t ProjectVersion = 1;
+
+    /**
+     * @brief Why `root`, a project file's tree, is no project envelope this reader reads (its `format`, `type` and
+     * layout `version` checked in turn); or none, with its `data` in `data`.
+     *
+     * A project file is a partial envelope, so `data` may be left out: `data` is then null, and the file sets nothing.
+     * One that is there must be an object, of each settings type's fields by its canonical name.
+     */
+    [[nodiscard]] std::optional<EnvelopeProblem> CheckProjectEnvelope(Serialisation::Value& root,
+                                                                      Serialisation::Value*& data);
+
+    /**
+     * @brief The version an entry of a map by type name (a scene's components and resources, a project's settings
+     * types) was written at, 1 when it has none, and whether its `version` could be read.
+     */
+    struct EntryVersion
+    {
+        std::uint32_t version = 1;
+        bool readable = true;
+    };
+
+    /** @brief Takes `version` out of `entry`, an entry's object, and reads it; an entry that is not an object has none.
+     */
+    EntryVersion TakeVersion(Serialisation::Value& entry);
 
     /**
      * @brief The described components a scene block spells apart from its `components` (ADR-0078 §4, ADR-0080):

@@ -57,9 +57,11 @@ namespace Fenrir::Generated::DataAssetsTestPackageTypes
     extern const Fenrir::TypeDescription AssetsTest_PlainLook;
     extern const Fenrir::TypeDescription AssetsTest_Look;
     extern const Fenrir::TypeDescription AssetsTest_BannerData;
+    extern const Fenrir::TypeDescription AssetsTest_ColourGrading;
     extern const Fenrir::TypeDescription AssetsTest_Decal;
     extern const Fenrir::TypeDescription AssetsTest_Follower;
     extern const Fenrir::TypeDescription AssetsTest_FrameCounter;
+    extern const Fenrir::TypeDescription AssetsTest_GraphicsSettings;
     extern const Fenrir::TypeDescription AssetsTest_Health;
     extern const Fenrir::TypeDescription AssetsTest_ShieldData;
     extern const Fenrir::TypeDescription AssetsTest_Sky;
@@ -111,6 +113,14 @@ struct Fenrir::Describe<AssetsTest::BannerData>
     static const Fenrir::TypeDescription& Description() noexcept;
 };
 
+/** @brief The description of AssetsTest::ColourGrading that RegisterDataAssetsTestPackageTypes adds. */
+template <>
+struct Fenrir::Describe<AssetsTest::ColourGrading>
+{
+    static constexpr Fenrir::Role role = Fenrir::Role::Nested;
+    static const Fenrir::TypeDescription& Description() noexcept;
+};
+
 /** @brief The description of AssetsTest::Decal that RegisterDataAssetsTestPackageTypes adds. */
 template <>
 struct Fenrir::Describe<AssetsTest::Decal>
@@ -132,6 +142,14 @@ template <>
 struct Fenrir::Describe<AssetsTest::FrameCounter>
 {
     static constexpr Fenrir::Role role = Fenrir::Role::Component;
+    static const Fenrir::TypeDescription& Description() noexcept;
+};
+
+/** @brief The description of AssetsTest::GraphicsSettings that RegisterDataAssetsTestPackageTypes adds. */
+template <>
+struct Fenrir::Describe<AssetsTest::GraphicsSettings>
+{
+    static constexpr Fenrir::Role role = Fenrir::Role::Settings;
     static const Fenrir::TypeDescription& Description() noexcept;
 };
 

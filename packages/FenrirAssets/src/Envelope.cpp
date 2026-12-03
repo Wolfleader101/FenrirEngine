@@ -172,38 +172,94 @@ namespace Fenrir::Detail
         return std::format("expected `format` {}, found {}", EnvelopeFormat, Found(format));
     }
 
-    std::optional<SceneEnvelopeProblem> CheckSceneEnvelope(Ser::Value& root, Ser::Value*& data)
+    namespace
     {
-        if (root.Kind() != Ser::ValueKind::Object)
+        // Why `root` is no envelope of the unregistered layout `typeName` (`what`, as a diagnostic names it) at a
+        // version from 1 up to `version`: its `format`, `type` and layout `version` checked in turn. None when it is.
+        std::optional<EnvelopeProblem> CheckLayoutHeader(const Ser::Value& root, std::string_view what,
+                                                         std::string_view typeName, std::uint32_t version)
         {
-            return SceneEnvelopeProblem{&root, std::format("expected a scene envelope object, found {}", Found(&root))};
+            if (root.Kind() != Ser::ValueKind::Object)
+            {
+                return EnvelopeProblem{&root,
+                                       std::format("expected a {} envelope object, found {}", what, Found(&root))};
+            }
+            const Ser::Object& envelope = root.AsObject();
+            const Ser::Value* format = envelope.Find("format");
+            if (std::optional<std::string> problem = FormatProblem(format))
+            {
+                return EnvelopeProblem{format, std::move(*problem)};
+            }
+            const Ser::Value* type = envelope.Find("type");
+            if (type == nullptr || type->Kind() != Ser::ValueKind::String || type->AsString() != typeName)
+            {
+                return EnvelopeProblem{type, std::format("expected `type` \"{}\", found {}", typeName, Found(type))};
+            }
+            const Ser::Value* written = envelope.Find("version");
+            if (PositiveWhole(written, version) == std::nullopt)
+            {
+                return EnvelopeProblem{written, std::format("expected `version`, the {} layout's, from 1 up to {}, "
+                                                            "found {}",
+                                                            what, version, Found(written))};
+            }
+            return std::nullopt;
         }
-        Ser::Object& envelope = root.AsObject();
-        const Ser::Value* format = envelope.Find("format");
-        if (std::optional<std::string> problem = FormatProblem(format))
+    } // namespace
+
+    std::optional<EnvelopeProblem> CheckSceneEnvelope(Ser::Value& root, Ser::Value*& data)
+    {
+        if (std::optional<EnvelopeProblem> problem = CheckLayoutHeader(root, "scene", SceneTypeName, SceneVersion))
         {
-            return SceneEnvelopeProblem{format, std::move(*problem)};
+            return problem;
         }
-        const Ser::Value* type = envelope.Find("type");
-        if (type == nullptr || type->Kind() != Ser::ValueKind::String || type->AsString() != SceneTypeName)
-        {
-            return SceneEnvelopeProblem{type,
-                                        std::format("expected `type` \"{}\", found {}", SceneTypeName, Found(type))};
-        }
-        const Ser::Value* version = envelope.Find("version");
-        if (PositiveWhole(version, SceneVersion) == std::nullopt)
-        {
-            return SceneEnvelopeProblem{version,
-                                        std::format("expected `version`, the scene layout's, from 1 up to {}, found {}",
-                                                    SceneVersion, Found(version))};
-        }
-        data = envelope.Find("data");
+        data = root.AsObject().Find("data");
         if (data == nullptr || data->Kind() != Ser::ValueKind::Object)
         {
-            return SceneEnvelopeProblem{
+            return EnvelopeProblem{
                 data, std::format("expected `data`, an object of `resources` and `entities`, found {}", Found(data))};
         }
         return std::nullopt;
+    }
+
+    std::optional<EnvelopeProblem> CheckProjectEnvelope(Ser::Value& root, Ser::Value*& data)
+    {
+        if (std::optional<EnvelopeProblem> problem =
+                CheckLayoutHeader(root, "project", ProjectTypeName, ProjectVersion))
+        {
+            return problem;
+        }
+        data = root.AsObject().Find("data");
+        if (data != nullptr && data->Kind() != Ser::ValueKind::Object)
+        {
+            return EnvelopeProblem{
+                data, std::format("expected `data`, an object of settings types by type name, found {}", Found(data))};
+        }
+        return std::nullopt;
+    }
+
+    EntryVersion TakeVersion(Ser::Value& entry)
+    {
+        if (entry.Kind() != Ser::ValueKind::Object)
+        {
+            return {};
+        }
+        std::vector<Ser::Member>& members = entry.AsObject().members;
+        for (auto member = members.begin(); member != members.end(); ++member)
+        {
+            if (member->key != "version")
+            {
+                continue;
+            }
+            const std::optional<std::uint64_t> read =
+                PositiveWhole(&member->value, std::numeric_limits<std::uint32_t>::max());
+            if (!read)
+            {
+                return {1, false};
+            }
+            members.erase(member);
+            return {static_cast<std::uint32_t>(*read), true};
+        }
+        return {};
     }
 
     std::function<std::string(ReferenceValue, const FieldInfo&)> CheckedReferenceWriter(

@@ -193,7 +193,7 @@
           "name": "root",
           "kind": "path",
           "default": "",
-          "doc": "The asset root: the directory relative asset paths resolve against. Empty means `assets/` beside the executable. A relative root is taken relative to the working directory when the store is made."
+          "doc": "The asset root: the directory relative asset paths resolve against. Empty means `assets/` beside the executable, or beside the project file when `Project::Get` fills the config from one. A relative root is taken relative to the working directory when the store is made; one a project file sets is relative to that file."
         },
         {
           "name": "hotReload",
@@ -367,6 +367,26 @@
           "kind": "struct",
           "type": "Fenrir::SamplerDescription",
           "default": {}
+        }
+      ]
+    },
+    {
+      "name": "Fenrir::ProjectConfig",
+      "category": "struct",
+      "role": "settings",
+      "doc": "The project's own settings (ADR-0084): the one settings type a project file holds that is no package's Install config. The engine reads neither field; the game does.",
+      "fields": [
+        {
+          "name": "name",
+          "kind": "string",
+          "default": "",
+          "doc": "The project's name."
+        },
+        {
+          "name": "firstScene",
+          "kind": "string",
+          "default": "",
+          "doc": "The scene the game starts in, as an asset path the game hands to `LoadScene`."
         }
       ]
     }

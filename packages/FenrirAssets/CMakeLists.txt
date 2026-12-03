@@ -24,6 +24,7 @@ add_library(FenrirAssets STATIC
     include/FenrirAssets/Model.hpp
     include/FenrirAssets/ModelSpawner.hpp
     include/FenrirAssets/Move.hpp
+    include/FenrirAssets/Project.hpp
     include/FenrirAssets/ShaderData.hpp
     include/FenrirAssets/SkeletonData.hpp
     include/FenrirAssets/SkinningSource.hpp
@@ -39,6 +40,7 @@ add_library(FenrirAssets STATIC
     src/Move.cpp
     src/Envelope.hpp
     src/Envelope.cpp
+    src/Project.cpp
     src/AssetData.cpp
     src/AnimationData.cpp
     src/AnimationEdits.cpp
