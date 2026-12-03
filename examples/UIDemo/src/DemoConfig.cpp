@@ -68,7 +68,7 @@ namespace UIDemo
         config.msaa = 4;
         // FenrirUI is the scaffold's, installed before the app's packages.
         config.installPackages = [hud = std::move(hud),
-                                  menu = std::move(menu)](Fenrir::App& app) -> std::shared_ptr<void> {
+                                  menu = std::move(menu)](Fenrir::App& app, Fenrir::Project&) -> std::shared_ptr<void> {
             auto packages = std::make_shared<UIPackages>(app);
             if (app.TryGetResource<Fenrir::UIRoots>() != nullptr)
             {

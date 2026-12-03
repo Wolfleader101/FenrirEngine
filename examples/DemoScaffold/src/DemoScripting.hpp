@@ -3,6 +3,7 @@
 // The demo scaffold's scripting, built only with FENRIR_ENABLE_SCRIPTING (FENRIR_DEMO_SCRIPTING): the extensions a demo
 // app's C# scripts run with.
 
+#include <filesystem>
 #include <vector>
 
 #include "FenrirScripting/ScriptingExtension.hpp"
@@ -16,4 +17,10 @@ namespace FenrirDemo::Detail
      * CSharpScene marker as a read-only scene resource and DemoSceneClickEvent as a native event.
      */
     [[nodiscard]] std::vector<Fenrir::ScriptingExtension> DemoScriptingExtensions();
+
+    /**
+     * @brief The running executable's directory, where fenrir_add_demo_app puts an app's scripts
+     * (DemoConfig::scriptAssembly): the working directory if the platform cannot say. Defined in DemoExecutable.cpp.
+     */
+    [[nodiscard]] std::filesystem::path ExecutableDirectory();
 } // namespace FenrirDemo::Detail

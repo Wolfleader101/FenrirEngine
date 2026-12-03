@@ -27,6 +27,7 @@
 namespace Fenrir
 {
     class App;
+    class Project;
     class Scene;
     class UITarget;
 } // namespace Fenrir
@@ -106,7 +107,9 @@ namespace FenrirDemo
         std::uint32_t entry = 0;
     };
 
-    /** @brief The smoke-run switches, read from the environment by FromEnvironment (examples/DemoScaffold/README.md).
+    /**
+     * @brief How a demo app runs: the smoke-run switches, read from the environment by FromEnvironment, and the project
+     * file and overrides, read from the command line by FromCommandLine (examples/DemoScaffold/README.md).
      */
     struct DemoRunOptions
     {
@@ -122,14 +125,36 @@ namespace FenrirDemo
          * stop; Run returns non-zero if anything logged an error.
          */
         std::optional<std::uint32_t> smokeFrames;
-        /** @brief FENRIR_DEMO_BACKEND=null|opengl. */
-        Fenrir::GraphicsBackend backend = Fenrir::GraphicsBackend::OpenGL;
+        /**
+         * @brief FENRIR_DEMO_BACKEND=null|opengl, over the project's `Fenrir::RendererConfig.backend`. Empty (unset, or
+         * neither value) keeps the project's, or OpenGL without one.
+         */
+        std::optional<Fenrir::GraphicsBackend> backend;
+        /**
+         * @brief `--project <path>`: the project file (`<name>.project.json5`, ADR-0084) the scaffold fills its
+         * configs and the app's packages' from. Empty runs on code defaults. A file that cannot be read is an error,
+         * and Run returns non-zero.
+         */
+        std::optional<std::filesystem::path> project;
+        /**
+         * @brief Each `--set Type.field=value`, in order: the project's top layer (Project::Load's `overrides`). They
+         * need `project`; without one they are a problem, and ignored.
+         */
+        std::vector<std::string> overrides;
 
         /**
          * @brief The switches as this process's environment sets them. A value that cannot be read is ignored, and
          * the reason is added to `problems`, for the scaffold to log once the app's logger is reachable.
          */
         [[nodiscard]] static DemoRunOptions FromEnvironment(std::vector<std::string>* problems = nullptr);
+
+        /**
+         * @brief FromEnvironment's switches, then the command line's over them: `--project <path>` and any number of
+         * `--set Type.field=value`. An argument that is neither, or a switch with no value after it, is ignored, and
+         * the reason is added to `problems` as FromEnvironment's are. `argv[0]`, the program, is skipped.
+         */
+        [[nodiscard]] static DemoRunOptions FromCommandLine(int argc, const char* const* argv,
+                                                            std::vector<std::string>* problems = nullptr);
     };
 
     /** @brief How DemoScaffold::Install sets a demo app up. */
@@ -158,22 +183,35 @@ namespace FenrirDemo
          * window's overlay.
          */
         std::shared_ptr<Fenrir::UITarget> demoUITarget;
-        /** @brief The smoke-run switches; DemoScaffold reads them from the environment unless given. */
+        /**
+         * @brief How the app runs; DemoScaffold reads them from the environment unless given. A demo's `main` gives
+         * DemoRunOptions::FromCommandLine's.
+         */
         std::optional<DemoRunOptions> run;
+        /**
+         * @brief The problems found reading `run` (FromCommandLine's `problems`), which Install logs as warnings, once
+         * each, when the app's logger is reachable.
+         */
+        std::vector<std::string> runProblems;
         /**
          * @brief The app's C# script assembly, relative to the executable's directory (fenrir_add_demo_app's SCRIPTS
          * builds it to `scripts/<app>.Scripts.dll`, and defines FENRIR_DEMO_SCRIPT_ASSEMBLY to that path for the
-         * app's sources). Empty, or with scripting not built, the app has no C# systems.
+         * app's sources), so a project that moves the asset root does not move the scripts. It is the default under
+         * the project's `Fenrir::ScriptingConfig.scriptAssembly`, which a project file sets relative to itself. Empty,
+         * or with scripting not built, the app has no C# systems.
          */
         std::filesystem::path scriptAssembly;
         /**
          * @brief Installs the app's own packages that need the scaffold's (FenrirSkeleton and FenrirAnimation need
          * FenrirAssets; a UI root needs FenrirUI) and must come before Scripting (a script's pose stage systems are
          * placed when it loads): run by Install after the renderer, FenrirUI and the demo UI kit, and before Scripting.
-         * What it returns holds the packages' owners: the scaffold keeps it, and destroys it after Scripting ends and
-         * before its own packages. Empty, nothing runs.
+         * It is given the project, so it fills those packages' configs as the scaffold fills its own, through
+         * `project.Get<T>(defaults)`; with no `--project`, every Get gives its defaults. It is the one place an app
+         * reaches the project, so a package that needs nothing of the scaffold's may be installed here for its config
+         * alone. What it returns holds the packages' owners, or is null: the scaffold keeps it, and destroys it after
+         * Scripting ends and before its own packages. Empty, nothing runs.
          */
-        std::function<std::shared_ptr<void>(Fenrir::App& app)> installPackages;
+        std::function<std::shared_ptr<void>(Fenrir::App& app, Fenrir::Project& project)> installPackages;
 #ifdef FENRIR_DEMO_SCRIPTING
         /**
          * @brief The app's own scripting extensions (its components and events shared with C#), which Scripting runs
@@ -236,9 +274,12 @@ namespace FenrirDemo
     {
       public:
         /**
-         * @brief Installs Input, Assets, DebugDrawing, the Renderer on `config.run`'s backend and FenrirUI, and
-         * FenrirWindow before them for any backend but Null, adds the demo UI kit (the DemoUI app resource), and adds
-         * the scaffold's systems. When scripting is built (FENRIR_ENABLE_SCRIPTING) and `config.scriptAssembly` is
+         * @brief Loads the project `config.run` names (Project::Load, once, with its overrides), then installs Input,
+         * Assets, DebugDrawing, the Renderer on `config.run`'s backend and FenrirUI, and FenrirWindow before them for
+         * any backend but Null, adds the demo UI kit (the DemoUI app resource), and adds the scaffold's systems. Their
+         * configs (`Fenrir::WindowConfig`, `RendererConfig`, `AssetsConfig`, `ScriptingConfig` and `UISettings`) are
+         * the project's over the scaffold's own defaults, and the smoke-run switches apply over the project: a smoke
+         * run hides the window, turns vsync off and validation on, and turns hot reload off. When scripting is built (FENRIR_ENABLE_SCRIPTING) and `config.scriptAssembly` is
          * given, it installs Scripting last, running that assembly with every installed package's scripting extension
          * (the text, painter and UI ones too) and the scaffold's own (the Fenrir.Demo assembly: CSharpScene and
          * DemoSceneClickEvent), then `config.scriptingExtensions`; a script assembly that fails to load is logged as
@@ -260,6 +301,7 @@ namespace FenrirDemo
         /**
          * @brief Runs the app until it stops, and returns the process's exit code. A smoke run runs frames of 1/60 s,
          * stops after its last scene, and returns 1 if anything logged an error (GL debug errors included), else 0.
+         * When the `--project` file could not be read, returns 1 without running.
          * When the renderer could not start, returns SkippedExitCode for a smoke run and 1 otherwise, without running.
          */
         [[nodiscard]] int Run();

@@ -4,7 +4,7 @@ include("${CMAKE_CURRENT_LIST_DIR}/../../../cmake/FenrirCatch2.cmake")
 fenrir_add_catch2()
 
 add_executable(FenrirDemoScaffoldTests DemoTestApp.hpp SmokeRuns.cpp SceneList.cpp FreeFlyCamera.cpp DemoUIKit.cpp
-    DemoPanel.cpp DemoSwitches.cpp DemoTutorials.cpp DemoSlots.cpp Helpers.cpp)
+    DemoPanel.cpp DemoSwitches.cpp DemoTutorials.cpp DemoSlots.cpp Helpers.cpp DemoProject.cpp)
 target_link_libraries(FenrirDemoScaffoldTests PRIVATE FenrirDemoScaffold FenrirDebugDraw Catch2::Catch2WithMain)
 # The smoke run's round-trip comparison (src/DemoRoundTrip.hpp), a seam the tests need, kept out of the scaffold's
 # public header.
