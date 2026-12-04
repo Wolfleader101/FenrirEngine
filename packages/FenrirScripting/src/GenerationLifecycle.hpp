@@ -135,9 +135,6 @@ namespace Fenrir::Detail
         }
 
       private:
-        using FileStamp = ReloadWatcher::Stamp;
-
-        [[nodiscard]] std::optional<FileStamp> StampNow() const;
         [[nodiscard]] Result LoadGeneration(std::shared_ptr<ScriptCopy> existing);
         void Retire(std::unique_ptr<LoadedScriptAssembly> released, std::shared_ptr<ScriptCopy> copy);
 

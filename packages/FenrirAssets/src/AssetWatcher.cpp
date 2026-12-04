@@ -17,22 +17,6 @@ namespace Fenrir::Detail
         constexpr std::uint32_t SpreadParts = 16;
     } // namespace
 
-    std::optional<ReloadWatcher::Stamp> StampOf(const std::filesystem::path& file)
-    {
-        std::error_code error;
-        const auto modified = std::filesystem::last_write_time(file, error);
-        if (error)
-        {
-            return std::nullopt;
-        }
-        const auto size = std::filesystem::file_size(file, error);
-        if (error)
-        {
-            return std::nullopt;
-        }
-        return ReloadWatcher::Stamp{modified, size};
-    }
-
     std::filesystem::path SidecarFileOf(const std::string& key)
     {
         return Utf8Path(SidecarPathOf(key));
@@ -88,7 +72,7 @@ namespace Fenrir::Detail
         // file's next look is that part sooner than a whole interval, so files loaded together do not all look on the
         // same frame (ADR-0081 §1).
         const auto part = m_settings.interval * (m_watched++ % SpreadParts) / SpreadParts;
-        (void)file.watcher.Poll(now - part, [&] { return stamp; }, [] { return true; });
+        (void)file.watcher.Poll(now - part, [&](const auto&) { return stamp; }, [] { return true; });
         files.emplace(key, std::move(file));
     }
 
@@ -97,9 +81,9 @@ namespace Fenrir::Detail
     {
         bool looked = false;
         bool found = false;
-        const auto lookAtFile = [&] {
+        const auto lookAtFile = [&](const std::optional<ReloadWatcher::Stamp>& loaded) {
             looked = true;
-            std::optional<ReloadWatcher::Stamp> stamp = StampOf(file.path);
+            std::optional<ReloadWatcher::Stamp> stamp = StampOf(file.path, loaded);
             found = stamp.has_value();
             return stamp;
         };

@@ -34,15 +34,28 @@ namespace Fenrir
             std::chrono::milliseconds debounce{400};
         };
 
-        /** @brief What a file looked like at one moment: when it was last written and how big it was. */
+        /**
+         * @brief What a file looked like at one moment: when it was last written, how big it was, and, while those two
+         * may not tell one write from the next, a hash of its contents (see StampOf in FenrirCore/FileStamp.hpp).
+         */
         struct Stamp
         {
             /** @brief When the file was last written. */
             std::filesystem::file_time_type modified{};
             /** @brief The file's size in bytes. */
             std::uintmax_t size = 0;
-            /** @brief Two stamps are the same file contents as far as the watcher can tell. */
-            bool operator==(const Stamp&) const = default;
+            /** @brief A hash of the file's contents, when it was taken; none when time and size are enough. */
+            std::optional<std::uint64_t> contents;
+
+            /**
+             * @brief Two stamps are the same file contents as far as the watcher can tell: the same time and size, and
+             * the same hash when both carry one.
+             */
+            bool operator==(const Stamp& other) const
+            {
+                return modified == other.modified && size == other.size &&
+                       (!contents.has_value() || !other.contents.has_value() || contents == other.contents);
+            }
         };
 
         /** @brief What the watcher makes of the file at one moment. */
@@ -81,12 +94,15 @@ namespace Fenrir
          *
          * @param now the time, on Clock; the first look needs `now` at least the interval past the clock's start
          * @param lookAtFile what the file looks like now, or nothing if it cannot be looked at; called at most once per
-         * interval
+         * interval, with the stamp of what is loaded (StampOf uses it to decide whether to hash the contents). A look
+         * that matches what is loaded replaces the loaded stamp, so one without a hash ends the hashing.
          * @param canBeOpened whether the file can be opened for reading; called only for a change that has stayed
          * the same for the debounce
          */
-        [[nodiscard]] Watch Poll(Clock::time_point now, const std::function<std::optional<Stamp>()>& lookAtFile,
-                                 const std::function<bool()>& canBeOpened);
+        [[nodiscard]] Watch Poll(
+            Clock::time_point now,
+            const std::function<std::optional<Stamp>(const std::optional<Stamp>& loaded)>& lookAtFile,
+            const std::function<bool()>& canBeOpened);
 
       private:
         Settings m_settings;

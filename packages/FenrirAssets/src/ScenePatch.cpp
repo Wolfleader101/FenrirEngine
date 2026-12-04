@@ -35,7 +35,8 @@ namespace Fenrir
             {
                 return std::nullopt;
             }
-            return ReloadWatcher::Stamp{scope.stamp->first, scope.stamp->second};
+            const auto& [modified, size, contents] = *scope.stamp;
+            return ReloadWatcher::Stamp{modified, size, contents};
         }
 
     } // namespace
