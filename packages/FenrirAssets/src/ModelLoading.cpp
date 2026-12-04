@@ -132,9 +132,9 @@ namespace Fenrir
         }
 
         // Looked at before the import, so a write during it is a change the watcher sees; the sidecar's too.
-        const std::optional<ReloadWatcher::Stamp> stamp = m_state->watcher ? Detail::StampOf(file) : std::nullopt;
+        const std::optional<ReloadWatcher::Stamp> stamp = m_state->watcher ? StampOf(file) : std::nullopt;
         const std::optional<ReloadWatcher::Stamp> sidecarStamp =
-            m_state->watcher ? Detail::StampOf(Detail::SidecarFileOf(fileKey)) : std::nullopt;
+            m_state->watcher ? StampOf(Detail::SidecarFileOf(fileKey)) : std::nullopt;
         // The sidecar is read before the importer runs, which reads the model file itself by its path.
         const std::string assetPath = Detail::RootRelative(m_state->root, file).value_or(fileKey);
         Detail::ImportSidecar sidecar;

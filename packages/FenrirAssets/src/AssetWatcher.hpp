@@ -13,6 +13,7 @@
 #include <vector>
 
 #include "FenrirAssets/AssetHandle.hpp"
+#include "FenrirCore/FileStamp.hpp"
 #include "FenrirCore/ReloadWatcher.hpp"
 
 namespace Fenrir
@@ -28,9 +29,6 @@ namespace Fenrir::Detail
     struct SceneFileRecord;
     /** @brief The instances a recorded scene expanded, by their roots' entity ids (AssetStoreState.hpp). */
     using InstanceScopes = std::unordered_map<std::uint32_t, InstanceScope>;
-
-    /** @brief What a file on disk looks like now (its modification time and size); none when it cannot be looked at. */
-    [[nodiscard]] std::optional<ReloadWatcher::Stamp> StampOf(const std::filesystem::path& file);
 
     /**
      * @brief The path of the import sidecar beside the file `key` names, `<key>.import.json5` (ADR-0084), whether or

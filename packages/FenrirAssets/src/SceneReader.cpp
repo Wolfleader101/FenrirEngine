@@ -1450,9 +1450,9 @@ namespace Fenrir
         {
             if (m_state->scopeSink != nullptr && m_state->watcher)
             {
-                if (const std::optional<ReloadWatcher::Stamp> stamp = Detail::StampOf(Detail::Utf8Path(fileKey)))
+                if (const std::optional<ReloadWatcher::Stamp> stamp = StampOf(Detail::Utf8Path(fileKey)))
                 {
-                    scope.stamp.emplace(stamp->modified, stamp->size);
+                    scope.stamp.emplace(stamp->modified, stamp->size, stamp->contents);
                 }
             }
             // The read refused the file and logged why; the instance adds nothing more.
@@ -1566,7 +1566,7 @@ namespace Fenrir
         // write during it is a change the watch sees.
         const bool recorded = read == Detail::SceneRead::Load;
         const std::optional<ReloadWatcher::Stamp> stamp =
-            recorded && m_state->watcher ? Detail::StampOf(Detail::Utf8Path(fileKey)) : std::nullopt;
+            recorded && m_state->watcher ? StampOf(Detail::Utf8Path(fileKey)) : std::nullopt;
         Detail::AssetSource& source = *m_state->source;
         const std::optional<std::vector<std::byte>> bytes = source.Read(assetPath);
         if (!bytes)

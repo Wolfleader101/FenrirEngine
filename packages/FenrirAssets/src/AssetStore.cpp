@@ -813,10 +813,9 @@ namespace Fenrir
                         "an image file has no sub-asset called '" + resolved.label + "', or any other");
         }
         // Looked at before the read, so a write during it is a change the watcher sees; an image's sidecar too.
-        const std::optional<ReloadWatcher::Stamp> stamp =
-            m_state->watcher ? Detail::StampOf(resolved.file) : std::nullopt;
+        const std::optional<ReloadWatcher::Stamp> stamp = m_state->watcher ? StampOf(resolved.file) : std::nullopt;
         const std::optional<ReloadWatcher::Stamp> sidecarStamp =
-            m_state->watcher ? Detail::StampOf(Detail::SidecarFileOf(resolved.key)) : std::nullopt;
+            m_state->watcher ? StampOf(Detail::SidecarFileOf(resolved.key)) : std::nullopt;
         Detail::AssetBox data(nullptr, nullptr);
         Detail::ImportSidecar sidecar;
         if (std::string problem = ImportFileAsset(*m_state, kind, resolved.file, data, sidecar); !problem.empty())
@@ -905,8 +904,7 @@ namespace Fenrir
         }
 
         // Looked at before the read, so a write during it is a change the watcher sees.
-        const std::optional<ReloadWatcher::Stamp> stamp =
-            m_state->watcher ? Detail::StampOf(resolved.file) : std::nullopt;
+        const std::optional<ReloadWatcher::Stamp> stamp = m_state->watcher ? StampOf(resolved.file) : std::nullopt;
         Detail::AssetSource& source = *m_state->source;
         const std::optional<std::vector<std::byte>> bytes = source.Read(*assetPath);
         if (!bytes)
@@ -1442,7 +1440,7 @@ namespace Fenrir
             if (m_state->watcher)
             {
                 m_state->watcher->Track(targetKey, RootRelative(m_state->root, target).value_or(targetKey),
-                                        Detail::AssetKind::Data, Detail::StampOf(target), ReloadWatcher::Clock::now());
+                                        Detail::AssetKind::Data, StampOf(target), ReloadWatcher::Clock::now());
             }
         }
         result.status = result.emptyReferences > 0 ? SaveStatus::Partial : SaveStatus::Succeeded;
@@ -1494,7 +1492,7 @@ namespace Fenrir
         const std::string assetPath = Detail::PathOf(*m_state, kind, slot).value_or(fileKey);
         // Looked at before the read, so a write during it is a change the sidecar's watch sees.
         const std::optional<ReloadWatcher::Stamp> sidecarStamp =
-            kind == Detail::AssetKind::Image ? Detail::StampOf(Detail::SidecarFileOf(fileKey)) : std::nullopt;
+            kind == Detail::AssetKind::Image ? StampOf(Detail::SidecarFileOf(fileKey)) : std::nullopt;
         // Imported into its own box, so a failure leaves the asset as it was.
         Detail::AssetBox data(nullptr, nullptr);
         Detail::ImportSidecar sidecar;

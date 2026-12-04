@@ -763,8 +763,7 @@ TEST_CASE("A rewritten shader container reloads under its handle with its new pa
     RunFrames(test, 1);
     const std::uint32_t revision = test.store.Revision(loaded.handle);
 
-    // Under a longer name, so the rewrite changes the file's size: the watcher's stamp is its time and size, and a
-    // same-size rewrite within one tick of the file system's clock would go unseen.
+    // Under a longer name, so the rewrite changes the file's size, which the watch sees from the stamp alone.
     WriteShader(root, ShaderPath, StrengthShader(4.0f, "Strength, rewritten"));
     RunFrames(test, 2);
 
@@ -799,8 +798,7 @@ TEST_CASE("A broken rewrite of a shader container keeps its data and says why on
 }
 
 // Import sidecars (ADR-0084): each imported model and image file's sidecar is watched beside it, whether or not it is
-// there, and a change to it reimports the file it configures. Each rewrite changes the sidecar's size, since the watch
-// can miss a same-size rewrite within one tick of the file clock.
+// there, and a change to it reimports the file it configures.
 
 namespace
 {

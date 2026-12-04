@@ -12,6 +12,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
@@ -69,11 +70,12 @@ namespace Fenrir::Detail
         /** @brief For a model, the revision of the import spawned: an unchanged one is not spawned again. */
         std::uint32_t revision = 0;
         /**
-         * @brief What a scene source looked like before it was read (its modification time and size), which its watch
-         * starts from; none when it could not be looked at. Spelled apart from ReloadWatcher's stamp, since FenrirCore
-         * is private to FenrirAssets and its tests include this header.
+         * @brief What a scene source looked like before it was read (its modification time, size, and the hash of its
+         * contents when it had just been written), which its watch starts from; none when it could not be looked at.
+         * Spelled apart from ReloadWatcher's stamp, since FenrirCore is private to FenrirAssets and its tests include
+         * this header.
          */
-        std::optional<std::pair<std::filesystem::file_time_type, std::uintmax_t>> stamp;
+        std::optional<std::tuple<std::filesystem::file_time_type, std::uintmax_t, std::optional<std::uint64_t>>> stamp;
     };
 
     /** @brief The instances a recorded scene expanded, by their roots' entity ids. */

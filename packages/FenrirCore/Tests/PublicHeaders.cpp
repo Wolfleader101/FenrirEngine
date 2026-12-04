@@ -2,6 +2,7 @@
 // so if FenrirCore's include path ever reaches the packages built on it, the build fails here. That each header
 // compiles alone is checked by the one-line sources Tests/CMakeLists.txt writes for them.
 #include "FenrirCore/FenrirCore.hpp"
+#include "FenrirCore/FileStamp.hpp"
 #include "FenrirCore/ReloadWatcher.hpp"
 
 #if __has_include("FenrirApp/App.hpp") || __has_include("FenrirLogger/ILogger.hpp")
@@ -21,7 +22,7 @@ TEST_CASE("a default reload watcher from FenrirCore's header sees a new file as 
 
     // The default interval is 250 ms, so a look 250 ms after the clock's start is the first one.
     const auto now = Fenrir::ReloadWatcher::Clock::time_point{} + 250ms;
-    const auto watch = watcher.Poll(now, [&] { return std::optional(stamp); }, [] { return true; });
+    const auto watch = watcher.Poll(now, [&](const auto&) { return std::optional(stamp); }, [] { return true; });
 
     INFO("a file seen for the first time, with nothing loaded, should be a change still settling");
     REQUIRE(watch == Fenrir::ReloadWatcher::Watch::Settling);

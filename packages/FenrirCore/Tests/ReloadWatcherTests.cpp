@@ -39,7 +39,7 @@ namespace
         {
             return watcher.Poll(
                 At(milliseconds),
-                [this] {
+                [this](const std::optional<Stamp>&) {
                     ++looks;
                     return stamp;
                 },

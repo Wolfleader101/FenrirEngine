@@ -1,10 +1,12 @@
 add_library(FenrirCore STATIC
     src/FenrirCore.cpp
     src/ReloadWatcher.cpp
+    src/FileStamp.cpp
     src/ExecutableDirectory.cpp
     include/FenrirCore/FenrirCore.hpp
     include/FenrirCore/ExecutableDirectory.hpp
     include/FenrirCore/ReloadWatcher.hpp
+    include/FenrirCore/FileStamp.hpp
 )
 
 target_include_directories(FenrirCore PUBLIC include)

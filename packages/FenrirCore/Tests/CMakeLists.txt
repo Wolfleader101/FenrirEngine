@@ -1,5 +1,5 @@
-# FenrirCore's own tests, through its public headers only. No App, no file, no clock: the reload watcher is told the
-# time by the test.
+# FenrirCore's own tests, through its public headers only. No App and no clock: the reload watcher is told the time by
+# the test. Only the file stamp's tests touch a file, one of their own under the temporary directory.
 include("${CMAKE_CURRENT_LIST_DIR}/../../../cmake/FenrirCatch2.cmake")
 fenrir_add_catch2()
 
@@ -14,6 +14,6 @@ foreach(header IN LISTS fenrir_core_headers)
     list(APPEND fenrir_core_header_checks "${check}")
 endforeach()
 
-add_executable(FenrirCoreTests PublicHeaders.cpp ReloadWatcherTests.cpp ${fenrir_core_header_checks})
+add_executable(FenrirCoreTests PublicHeaders.cpp ReloadWatcherTests.cpp FileStampTests.cpp ${fenrir_core_header_checks})
 target_link_libraries(FenrirCoreTests PRIVATE FenrirCore Catch2::Catch2WithMain)
 add_test(NAME FenrirCore COMMAND FenrirCoreTests --order decl)
