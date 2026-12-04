@@ -3,6 +3,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -16,6 +17,7 @@
 #include "FenrirECS/EntityId.hpp"
 #include "FenrirECS/EntityList.hpp"
 #include "FenrirECS/SceneComponents.hpp"
+#include "FenrirLogger/ILogger.hpp"
 #include "FenrirSerialisation/Bridge.hpp"
 #include "FenrirSerialisation/Diagnostic.hpp"
 #include "FenrirSerialisation/Value.hpp"
@@ -23,7 +25,6 @@
 
 namespace Fenrir
 {
-    class ILogger;
     class TypeRegistry;
     struct FieldInfo;
     struct TypeDescription;
@@ -31,6 +32,7 @@ namespace Fenrir
 
 namespace Fenrir::Detail
 {
+    struct AssetStoreState;
     struct DataValue;
 
     /** @brief One asset an envelope holds: its top level, or one of the sub-assets in its `sub`. */
@@ -177,6 +179,35 @@ namespace Fenrir::Detail
     std::size_t ReportEmptied(ReferenceReading& reading, const Serialisation::Value& data, std::string_view path,
                               ILogger& logger, std::vector<Serialisation::Diagnostic>& diagnostics);
 
+    /** @brief A logger that drops everything, for a read whose diagnostics its caller keeps or has already logged. */
+    class NullLogger final : public ILogger
+    {
+      public:
+        void AddLogger(std::shared_ptr<ILogger>) override
+        {
+        }
+        void RemoveLogger(std::shared_ptr<ILogger>) override
+        {
+        }
+
+      protected:
+        void LogImpl(std::string_view) override
+        {
+        }
+        void InfoImpl(std::string_view) override
+        {
+        }
+        void WarnImpl(std::string_view) override
+        {
+        }
+        void ErrorImpl(std::string_view) override
+        {
+        }
+        void FatalImpl(std::string_view) override
+        {
+        }
+    };
+
     /** @brief The envelope's file format version (ADR-0077 §2): the one this reader reads and the writers write. */
     inline constexpr std::uint64_t EnvelopeFormat = 1;
 
@@ -195,8 +226,8 @@ namespace Fenrir::Detail
     /** @brief The scene layout's version, a scene envelope's `version`: ADR-0078's layout is 1. */
     inline constexpr std::uint32_t SceneVersion = 1;
 
-    /** @brief Why a scene envelope is refused: a located error's message, at `node`. */
-    struct SceneEnvelopeProblem
+    /** @brief Why a scene or project envelope is refused: a located error's message, at `node`. */
+    struct EnvelopeProblem
     {
         const Serialisation::Value* node = nullptr;
         std::string message;
@@ -206,8 +237,80 @@ namespace Fenrir::Detail
      * @brief Why `root`, a scene file's tree, is no scene envelope this reader reads (its `format`, `type`, layout
      * `version` and `data` checked in turn); or none, with its `data` in `data`.
      */
-    [[nodiscard]] std::optional<SceneEnvelopeProblem> CheckSceneEnvelope(Serialisation::Value& root,
-                                                                         Serialisation::Value*& data);
+    [[nodiscard]] std::optional<EnvelopeProblem> CheckSceneEnvelope(Serialisation::Value& root,
+                                                                    Serialisation::Value*& data);
+
+    /**
+     * @brief The `type` a project envelope names (ADR-0084). No package registers it: a project file's layout is
+     * `Project`'s own, a map of settings types by canonical name.
+     */
+    inline constexpr std::string_view ProjectTypeName = "Fenrir::Project";
+
+    /** @brief The project layout's version, a project envelope's `version`: the layout is 1. */
+    inline constexpr std::uint32_t ProjectVersion = 1;
+
+    /**
+     * @brief Why `root`, a project file's tree, is no project envelope this reader reads (its `format`, `type` and
+     * layout `version` checked in turn); or none, with its `data` in `data`.
+     *
+     * A project file is a partial envelope, so `data` may be left out: `data` is then null, and the file sets nothing.
+     * One that is there must be an object, of each settings type's fields by its canonical name.
+     */
+    [[nodiscard]] std::optional<EnvelopeProblem> CheckProjectEnvelope(Serialisation::Value& root,
+                                                                      Serialisation::Value*& data);
+
+    /**
+     * @brief Reads the settings envelope in `bytes`, an import sidecar (ADR-0084), into `value`, an instance of `type`
+     * holding its defaults, and gives its located diagnostics, each logged once through `logger`.
+     *
+     * The envelope is `format` (1), `type` (`type`'s canonical or a former name), `version` (the type's version it was
+     * written at, 1 when left out) and `data` (its fields), each checked as every envelope's reader checks it. Nothing
+     * in it is required: a file with no `data` sets nothing. Its `data` is upgraded through `registry` and read
+     * tolerantly into `value`, so what parsed is applied and the rest keeps its default. A file that does not parse,
+     * or whose header is wrong, or whose `data` is older than its type with no upgrader, leaves every default.
+     *
+     * @param path The path its diagnostics name the file by.
+     */
+    [[nodiscard]] std::vector<Serialisation::Diagnostic> ReadSettingsEnvelope(std::span<const std::byte> bytes,
+                                                                              std::string_view path,
+                                                                              const TypeDescription& type,
+                                                                              const TypeRegistry& registry, void* value,
+                                                                              ILogger& logger);
+
+    /** @brief What an import sidecar's path adds to its source's (ADR-0084): `wall.png.import.json5`. */
+    inline constexpr std::string_view SidecarSuffix = ".import.json5";
+
+    /** @brief The asset path of the import sidecar beside the file at the asset path `assetPath`. */
+    [[nodiscard]] inline std::string SidecarPathOf(std::string_view assetPath)
+    {
+        std::string sidecar(assetPath);
+        sidecar += SidecarSuffix;
+        return sidecar;
+    }
+
+    /**
+     * @brief Reads the import sidecar of the file at `assetPath`, `<assetPath>.import.json5`, through the store's
+     * asset source, into `value`, an instance of `type` holding its defaults (ADR-0084): through the app's registry,
+     * where the type's upgraders hang (ReadSettingsEnvelope). With no sidecar, `value` keeps its defaults and there are
+     * no diagnostics; one that cannot be read keeps them with one error. Each diagnostic is logged once.
+     */
+    [[nodiscard]] std::vector<Serialisation::Diagnostic> ReadImportSidecar(AssetStoreState& state,
+                                                                           std::string_view assetPath,
+                                                                           const TypeDescription& type, void* value);
+
+    /**
+     * @brief The version an entry of a map by type name (a scene's components and resources, a project's settings
+     * types) was written at, 1 when it has none, and whether its `version` could be read.
+     */
+    struct EntryVersion
+    {
+        std::uint32_t version = 1;
+        bool readable = true;
+    };
+
+    /** @brief Takes `version` out of `entry`, an entry's object, and reads it; an entry that is not an object has none.
+     */
+    EntryVersion TakeVersion(Serialisation::Value& entry);
 
     /**
      * @brief The described components a scene block spells apart from its `components` (ADR-0078 §4, ADR-0080):

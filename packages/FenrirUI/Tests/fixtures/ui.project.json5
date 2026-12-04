@@ -1,0 +1,12 @@
+// UISettings in a project file (ADR-0084): each field set here is away from its code default.
+{
+  format: 1,
+  type: "Fenrir::Project",
+  version: 1,
+  data: {
+    "Fenrir::UISettings": {
+      offscreenGroups: false,
+      antiAliasing: false,
+    },
+  },
+}

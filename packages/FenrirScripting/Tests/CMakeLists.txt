@@ -20,6 +20,7 @@ add_executable(FenrirScriptingTests
     NativeTests.cpp
     ResourceTests.cpp
     StageTests.cpp
+    ProjectFileTests.cpp
     TestExtension.cpp
     FixtureCalls.hpp
     ScriptingApp.hpp
@@ -31,6 +32,10 @@ target_include_directories(FenrirScriptingTests PRIVATE "${CMAKE_CURRENT_SOURCE_
 include("${CMAKE_CURRENT_LIST_DIR}/../../../cmake/FenrirCatch2.cmake")
 fenrir_add_catch2()
 target_link_libraries(FenrirScriptingTests PRIVATE FenrirScripting FenrirScriptingTestSupport Catch2::Catch2WithMain)
+# ScriptingConfig read from a project file through FenrirAssets's Project (ADR-0084).
+target_link_libraries(FenrirScriptingTests PRIVATE FenrirAssets)
+target_compile_definitions(FenrirScriptingTests PRIVATE
+    FENRIR_SCRIPTING_PROJECT_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/scripting.project.json5")
 # Puts nethost, the Iris bridge and the contract next to the executable, which is where Scripting looks by default.
 fenrir_deploy_scripting(FenrirScriptingTests)
 

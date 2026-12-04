@@ -1,6 +1,7 @@
 #pragma once
 
 #include <filesystem>
+#include <format>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -61,6 +62,12 @@ namespace AssetsTest
     inline std::filesystem::path Fixtures()
     {
         return std::filesystem::absolute(FENRIR_ASSETS_FIXTURES);
+    }
+
+    // An import sidecar's envelope (ADR-0084) of the options type `type`, holding `data`, its fields.
+    inline std::string SidecarEnvelope(std::string_view type, std::string_view data)
+    {
+        return std::format("{{\n  format: 1,\n  type: \"{}\",\n  version: 1,\n  data: {},\n}}\n", type, data);
     }
 
     // An App with assets installed, its asset root the fixtures directory unless told otherwise. Members end in reverse

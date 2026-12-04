@@ -193,7 +193,7 @@
           "name": "root",
           "kind": "path",
           "default": "",
-          "doc": "The asset root: the directory relative asset paths resolve against. Empty means `assets/` beside the executable. A relative root is taken relative to the working directory when the store is made."
+          "doc": "The asset root: the directory relative asset paths resolve against. Empty means `assets/` beside the executable, or beside the project file when `Project::Get` fills the config from one. A relative root is taken relative to the working directory when the store is made; one a project file sets is relative to that file."
         },
         {
           "name": "hotReload",
@@ -218,6 +218,77 @@
           "metadata": {
             "units": "ms"
           }
+        }
+      ]
+    },
+    {
+      "name": "Fenrir::ImportColourSpace",
+      "category": "enum",
+      "size": 1,
+      "alignment": 1,
+      "doc": "The colour space an image file's import gives it.",
+      "underlying": "u8",
+      "values": [
+        {
+          "name": "FromUse",
+          "value": 0,
+          "doc": "By the file and its use: an HDR file is linear and any other sRGB, until a model's material first uses the image (ADR-0024)."
+        },
+        {
+          "name": "Srgb",
+          "value": 1,
+          "doc": "Encoded through the sRGB curve, whatever the file or its use."
+        },
+        {
+          "name": "Linear",
+          "value": 2,
+          "doc": "Stored as they are, whatever the file or its use."
+        }
+      ]
+    },
+    {
+      "name": "Fenrir::ImageImportOptions",
+      "category": "struct",
+      "role": "settings",
+      "doc": "How an image file imports (ADR-0084): the options its sidecar, `<file>.import.json5` beside it, holds. The sidecar is the envelope of this type, with no identity (ADR-0076); nothing in it is required, and a missing one means these defaults, today's import. An image a model file embeds has no sidecar, and takes these defaults. Sampler defaults stay on the material.",
+      "fields": [
+        {
+          "name": "colourSpace",
+          "kind": "enum",
+          "type": "Fenrir::ImportColourSpace",
+          "default": "FromUse",
+          "doc": "The colour space the image is marked with."
+        },
+        {
+          "name": "mipmaps",
+          "kind": "bool",
+          "default": true,
+          "doc": "Whether the renderer makes the image's mip levels at upload; without them it uploads one level."
+        }
+      ]
+    },
+    {
+      "name": "Fenrir::ImportAxes",
+      "category": "enum",
+      "size": 1,
+      "alignment": 1,
+      "doc": "The up axis a model file's data is in, for when its header is absent (OBJ has none) or wrong.",
+      "underlying": "u8",
+      "values": [
+        {
+          "name": "FromFile",
+          "value": 0,
+          "doc": "As the file says: an FBX file's header; +Y for glTF, which is always Y-up, and for OBJ."
+        },
+        {
+          "name": "YUp",
+          "value": 1,
+          "doc": "+Y is up."
+        },
+        {
+          "name": "ZUp",
+          "value": 2,
+          "doc": "+Z is up, as Blender and most CAD tools write."
         }
       ]
     },
@@ -367,6 +438,112 @@
           "kind": "struct",
           "type": "Fenrir::SamplerDescription",
           "default": {}
+        }
+      ]
+    },
+    {
+      "name": "Fenrir::ModelImportKeep",
+      "category": "struct",
+      "role": "nested",
+      "size": 5,
+      "alignment": 1,
+      "doc": "Which kinds of sub-asset a model file's import keeps. A kind dropped leaves its labels unloaded.",
+      "fields": [
+        {
+          "name": "meshes",
+          "offset": 0,
+          "kind": "bool",
+          "default": true,
+          "doc": "The meshes (`#Mesh0`...). Dropped, the model's nodes hold no meshes."
+        },
+        {
+          "name": "materials",
+          "offset": 1,
+          "kind": "bool",
+          "default": true,
+          "doc": "The materials (`#Material0`...). Dropped, every mesh draws with the store's `builtin:white`."
+        },
+        {
+          "name": "images",
+          "offset": 2,
+          "kind": "bool",
+          "default": true,
+          "doc": "The images (`#Image0`...). Dropped, each material's textures are left to its shader's defaults (white, black or a flat normal)."
+        },
+        {
+          "name": "skins",
+          "offset": 3,
+          "kind": "bool",
+          "default": true,
+          "doc": "The skins, and the skeletons they and the file's marked bones make (`#Skeleton0`...). Dropped, a skinned mesh imports rigid under its node, with its vertices as the file has them."
+        },
+        {
+          "name": "clips",
+          "offset": 4,
+          "kind": "bool",
+          "default": true,
+          "doc": "The animation clips (`#Clip0`...)."
+        }
+      ]
+    },
+    {
+      "name": "Fenrir::ModelImportOptions",
+      "category": "struct",
+      "role": "settings",
+      "doc": "How a model file imports (ADR-0084): the options its sidecar, `<file>.import.json5` beside it, holds. The sidecar is the envelope of this type, with no identity (ADR-0076); nothing in it is required, and a missing one means these defaults, today's import.",
+      "fields": [
+        {
+          "name": "scale",
+          "kind": "f32",
+          "default": 1,
+          "doc": "Multiplied into the root nodes' transforms, where ufbx's unit conversion already sits, so the whole model, its skeletons and its clips scale with it. A positive number."
+        },
+        {
+          "name": "axes",
+          "kind": "enum",
+          "type": "Fenrir::ImportAxes",
+          "default": "FromFile",
+          "doc": "The up axis the file's data is in; rotated to +Y on the root nodes when it is not the file's own."
+        },
+        {
+          "name": "keep",
+          "kind": "struct",
+          "type": "Fenrir::ModelImportKeep",
+          "default": {},
+          "doc": "The kinds of sub-asset kept."
+        },
+        {
+          "name": "clips",
+          "kind": "list",
+          "elementKind": "string",
+          "default": [],
+          "doc": "The names of the clips kept, in the file's order; empty keeps every clip."
+        },
+        {
+          "name": "skeletonRoot",
+          "kind": "string",
+          "default": "",
+          "doc": "The name of the node every skeleton's owner is, over glTF's `skin.skeleton` and the nearest non-bone ancestor (ADR-0031); empty for those rules. It must be no bone and above the skeleton's root bones."
+        }
+      ]
+    },
+    {
+      "name": "Fenrir::ProjectConfig",
+      "category": "struct",
+      "role": "settings",
+      "doc": "The project's own settings (ADR-0084): the one settings type a project file holds that is no package's Install config. The engine reads neither field; the game does.",
+      "fields": [
+        {
+          "name": "name",
+          "kind": "string",
+          "default": "",
+          "doc": "The project's name."
+        },
+        {
+          "name": "firstScene",
+          "kind": "string",
+          "default": "",
+          "doc": "The scene the game starts in, as an asset path the game hands to `LoadScene`."
         }
       ]
     }

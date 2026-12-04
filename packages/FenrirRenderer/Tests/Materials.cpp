@@ -7,6 +7,7 @@
 #include <fstream>
 #include <iterator>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
@@ -232,6 +233,32 @@ TEST_CASE("A linear image is uploaded as a linear texture", "[renderer][material
         RendererProbe::Desc(test.Device(), test.MaterialBinding(draws[0], 3).texture);
     REQUIRE(desc.format == Fenrir::Graphics::TextureFormat::Rgba8Unorm);
     REQUIRE(desc.mipLevels == 1);
+}
+
+TEST_CASE("An image with mipmaps off is uploaded as its one level, with no mips made", "[renderer][materials]")
+{
+    RendererTestApp test;
+    test.AddCamera();
+    const auto material = test.Material("builtin:lit");
+    // 4 x 2, which would have three mip levels.
+    Fenrir::ImageData picture = RendererTest::Picture(4, 2, std::vector<std::uint8_t>(32, 200));
+    picture.mipmaps = false;
+    const auto image = test.Image(std::move(picture));
+    REQUIRE(test.Store().SetTexture(material, "baseColourTexture", image));
+    AddQuadAt(test, 0.0f, material);
+
+    test.Frame();
+    const std::vector<RecordedDraw> draws = test.Draws();
+
+    REQUIRE(draws.size() == 1);
+    const Fenrir::Graphics::TextureHandle uploaded = test.MaterialBinding(draws[0], 1).texture;
+    const Fenrir::Graphics::TextureDesc desc = RendererProbe::Desc(test.Device(), uploaded);
+    INFO("the texture is 4 x 2 sRGB with one mip level, and that level was written");
+    REQUIRE(desc.width == 4);
+    REQUIRE(desc.height == 2);
+    REQUIRE(desc.format == Fenrir::Graphics::TextureFormat::Rgba8Srgb);
+    REQUIRE(desc.mipLevels == 1);
+    REQUIRE(RendererProbe::WrittenMips(test.Device(), uploaded) == std::vector<bool>{true});
 }
 
 TEST_CASE("Two texture parameters with equal sampler descriptions share one sampler", "[renderer][materials]")

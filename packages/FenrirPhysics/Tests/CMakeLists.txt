@@ -16,6 +16,11 @@ add_executable(FenrirPhysicsTests PublicHeaders.cpp Bodies.cpp Shapes.cpp Worlds
                                   CharacterTest.hpp VehicleTest.hpp
                                   PhysicsProbe.hpp)
 target_link_libraries(FenrirPhysicsTests PRIVATE FenrirPhysics Catch2::Catch2WithMain)
+# PhysicsConfig read from a project file through FenrirAssets's Project (ADR-0084).
+target_sources(FenrirPhysicsTests PRIVATE ProjectFile.cpp)
+target_link_libraries(FenrirPhysicsTests PRIVATE FenrirAssets)
+target_compile_definitions(FenrirPhysicsTests
+                           PRIVATE FENRIR_PHYSICS_PROJECT_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/physics.project.json5")
 add_test(NAME FenrirPhysics COMMAND FenrirPhysicsTests)
 set_tests_properties(FenrirPhysics PROPERTIES TIMEOUT 600) # a deadlocked step fails rather than hangs
 

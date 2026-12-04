@@ -9,6 +9,15 @@ out/build/clang-x64-debug/examples/RendererDemo/RendererDemo.exe
 FENRIR_DEMO_SMOKE=60 FENRIR_DEMO_BACKEND=null out/build/clang-x64-debug/examples/RendererDemo/RendererDemo.exe
 ```
 
+`RendererDemo.project.json5` is its project file (ADR-0084): the project's name, the window's title and the renderer's
+4x MSAA, which only the project file sets: without `--project` the demo draws without MSAA. The build copies it beside
+the executable, and the smoke runs pass it as `--project`; run it the same way, with `--set` over it:
+
+```sh
+cd out/build/clang-x64-debug/examples/RendererDemo
+./RendererDemo.exe --project RendererDemo.project.json5 --set Fenrir::RendererConfig.msaa=1
+```
+
 ## Scenes
 
 | # | Scene | Shows | Keys |
@@ -22,7 +31,7 @@ FENRIR_DEMO_SMOKE=60 FENRIR_DEMO_BACKEND=null out/build/clang-x64-debug/examples
 | 7a | Meshes and materials (C#) | Scene 1 again, built and run entirely by C# systems (`scripts/MeshesAndMaterials.cs`) on the scripting extensions: the same entities, materials and keys, with the textured box from C#'s `Renderer.SpawnModel`. The stripes shader, which C# cannot load by path, is embedded in the app and named `builtin:renderer-demo-stripes`. Only with scripting built (`FENRIR_ENABLE_SCRIPTING`), after the C++ scenes. | As scene 1. |
 | 7b | Debug draw (C#) | Scene 4 again, spawned and drawn entirely by a C# system (`scripts/DebugDrawScene.cs`) through the `Fenrir.DebugDraw` facade: the same shapes, text, groups, durations and `relativeTo` orbiter, with the same keys, and a Razor panel in its demo slot (`scripts/DebugDrawPanel.razor`, mounted by `scripts/DebugDrawPanelSetup.cs`): Wire, Solid and Labels toggles over the three groups. Only with scripting built, after Meshes and materials (C#). | As scene 4; 1, 2 and 3 and the panel's toggles agree. |
 
-Every scene draws with 4x MSAA (`DemoConfig::msaa`) and the camera's default tonemapper, AgX (ADR-0049), checked by hand
+Every scene draws with 4x MSAA (the project file's `Fenrir::RendererConfig.msaa`) and the camera's default tonemapper, AgX (ADR-0049), checked by hand
 in the five C++ scenes before Painter on 2026-10-31: they read as before, but softer, and the overlay, drawn after `Output`, is
 unchanged. Colours of 1 are no longer white (AgX maps 1 to 0.59), so the unlit cubes and the checkerboard are lighter
 and less saturated than their sRGB values, and the LDR skyboxes in Sky are paler and greyer than they were, their

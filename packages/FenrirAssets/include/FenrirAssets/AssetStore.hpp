@@ -147,7 +147,9 @@ namespace Fenrir
     {
         /**
          * @brief The asset root: the directory relative asset paths resolve against. Empty means `assets/` beside the
-         * executable. A relative root is taken relative to the working directory when the store is made.
+         * executable, or beside the project file when `Project::Get` fills the config from one. A relative root is
+         * taken relative to the working directory when the store is made; one a project file sets is relative to that
+         * file.
          */
         std::filesystem::path root;
 
@@ -301,6 +303,9 @@ namespace Fenrir
          * target or one of the wrong kind or type, each left empty). Kept when the load failed too, as a syntax
          * error's. A later load of a path already loaded gives its first load's again, not logged again, as a model's
          * failedUnits are.
+         *
+         * For an asset from a model, image or cubemap file, those of its import sidecar's read (`<file>.import.json5`,
+         * ADR-0084), the same for every load of the file's assets until the file is imported again.
          */
         std::vector<Serialisation::Diagnostic> diagnostics;
         /**
@@ -529,6 +534,10 @@ namespace Fenrir
          * then the face's image path relative to the file (`+X right.png`), in any order, with `#` comment lines. Its
          * six faces must be square images of one size and format.
          *
+         * An image or cubemap file imports with the options (ImageImportOptions) of its sidecar, `<file>.import.json5`
+         * beside it, read as a model file's is (below): a colour space that overrides the file's, and whether the
+         * renderer makes its mips (ImageData::mipmaps). A cubemap's faces all take the `.cubemap` file's options.
+         *
          * A model loads from glTF, GLB, FBX or OBJ, and its meshes, materials and images load from the same file by
          * label (`scene.gltf#Mesh0`, see Model). Either way the whole file is imported once: the model and every
          * sub-asset are stored, all owned by `owner`, and a later load of any of them gives the same handle. Loading a
@@ -538,6 +547,13 @@ namespace Fenrir
          * smallest unit (a skeleton with its skins and meshes, a skin with its meshes, a clip), logged as an error, and
          * the load is `LoadStatus::Partial`, naming each in `LoadResult::failedUnits`. FBX and OBJ skinned meshes are
          * still left out with a warning.
+         *
+         * A model file imports with the options (ModelImportOptions) of its sidecar, `<file>.import.json5` beside it,
+         * read through the asset source before the import runs; with none there it imports with the defaults. A
+         * sidecar that does not read in whole applies what it could and defaults the rest, and every load of the file
+         * is then `Partial`, its located diagnostics in `LoadResult::diagnostics`. A kind of sub-asset the options
+         * drop is not stored, so loading one of its labels fails (LoadFailure::LabelNotFound), and a mesh whose
+         * materials are dropped draws with `builtin:white`, a plain white lit material the store adds.
          *
          * A font loads from a TrueType or OpenType file (`.ttf`, `.otf` or `.ttc`) as its bytes (FontData), which
          * must start as a font file does.
@@ -584,8 +600,8 @@ namespace Fenrir
             }
             else
             {
-                slot =
-                    LoadSlot(Detail::AssetTraits<T>::kind, path, OwnerOf(owner), result.diagnostic, result.failedUnits);
+                slot = LoadSlot(Detail::AssetTraits<T>::kind, path, OwnerOf(owner), result.diagnostic,
+                                result.failedUnits, result.diagnostics);
             }
             result.handle = {slot.index, slot.generation};
             return result;
@@ -1256,7 +1272,8 @@ namespace Fenrir
         /** @brief The store's number for `owner`, which its untyped core records owners by. */
         [[nodiscard]] std::uint32_t OwnerOf(AssetOwner owner);
         Detail::AssetSlot LoadSlot(Detail::AssetKind kind, std::string_view path, std::uint32_t owner,
-                                   std::optional<LoadDiagnostic>& diagnostic, std::vector<std::string>& failedUnits);
+                                   std::optional<LoadDiagnostic>& diagnostic, std::vector<std::string>& failedUnits,
+                                   std::vector<Serialisation::Diagnostic>& diagnostics);
         Detail::AssetSlot LoadDataSlot(std::string_view path, std::uint32_t owner, const TypeDescription& type,
                                        std::optional<LoadDiagnostic>& diagnostic,
                                        std::vector<Serialisation::Diagnostic>& diagnostics, bool& incomplete);

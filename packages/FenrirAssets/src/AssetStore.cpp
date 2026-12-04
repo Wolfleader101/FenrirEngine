@@ -20,25 +20,16 @@
 #include <utility>
 #include <vector>
 
-#if defined(_WIN32)
-#ifndef WIN32_LEAN_AND_MEAN
-#define WIN32_LEAN_AND_MEAN
-#endif
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <Windows.h>
-#elif defined(__APPLE__)
-#include <mach-o/dyld.h>
-#endif
-
 #include "AssetStoreState.hpp"
 #include "AssetWatcher.hpp"
 #include "CubemapLoading.hpp"
 #include "Envelope.hpp"
+#include "FenrirAssets/Generated/FenrirAssetsTypes.hpp"
 #include "FenrirAssets/ImageData.hpp"
+#include "FenrirAssets/ImportOptions.hpp"
 #include "FenrirAssets/Model.hpp"
 #include "FenrirAssets/ShaderData.hpp"
+#include "FenrirCore/ExecutableDirectory.hpp"
 #include "FenrirLogger/ILogger.hpp"
 #include "FenrirScene/Scene.hpp"
 #include "FenrirSerialisation/Bridge.hpp"
@@ -85,44 +76,29 @@ namespace Fenrir
             return kindNames[static_cast<std::size_t>(kind)].word;
         }
 
+        // Whether a model file's import options keep its sub-assets of `kind`; the model itself is always kept.
+        bool Kept(const ModelImportKeep& keep, Detail::AssetKind kind)
+        {
+            switch (kind)
+            {
+            case Detail::AssetKind::Mesh:
+                return keep.meshes;
+            case Detail::AssetKind::Material:
+                return keep.materials;
+            case Detail::AssetKind::Image:
+                return keep.images;
+            case Detail::AssetKind::Skeleton:
+                return keep.skins;
+            case Detail::AssetKind::Clip:
+                return keep.clips;
+            default:
+                return true;
+            }
+        }
+
         Detail::AssetTable& TableOf(Detail::AssetStoreState& state, Detail::AssetKind kind)
         {
             return state.tables[static_cast<std::size_t>(kind)];
-        }
-
-        // The directory the running executable is in, or the working directory if it cannot be found.
-        std::filesystem::path ExecutableDirectory()
-        {
-#if defined(_WIN32)
-            std::wstring buffer(1024, L'\0');
-            while (true)
-            {
-                const DWORD length = GetModuleFileNameW(nullptr, buffer.data(), static_cast<DWORD>(buffer.size()));
-                if (length == 0)
-                {
-                    return std::filesystem::current_path();
-                }
-                if (length < buffer.size())
-                {
-                    buffer.resize(length);
-                    return std::filesystem::path(buffer).parent_path();
-                }
-                buffer.resize(buffer.size() * 2);
-            }
-#elif defined(__APPLE__)
-            std::uint32_t size = 0;
-            _NSGetExecutablePath(nullptr, &size);
-            std::string buffer(size, '\0');
-            if (_NSGetExecutablePath(buffer.data(), &size) != 0)
-            {
-                return std::filesystem::current_path();
-            }
-            return std::filesystem::weakly_canonical(buffer.c_str()).parent_path();
-#else
-            std::error_code error;
-            const auto path = std::filesystem::read_symlink("/proc/self/exe", error);
-            return error ? std::filesystem::current_path() : path.parent_path();
-#endif
         }
 
         // A load request taken apart: the file resolved against the root, its label, and the key both make.
@@ -223,8 +199,11 @@ namespace Fenrir
         }
 
         // The one asset an image, cubemap, font or shader container file imports to, into `data`, as a load and a
-        // reload both import it; or why it imports to none.
-        std::string ImportFileAsset(Detail::AssetKind kind, const std::filesystem::path& file, Detail::AssetBox& data)
+        // reload both import it; or why it imports to none. An image or cubemap file imports with the options its
+        // sidecar holds (ADR-0084), read first, whose located diagnostics go in `sidecar`.
+        std::string ImportFileAsset(Detail::AssetStoreState& state, Detail::AssetKind kind,
+                                    const std::filesystem::path& file, Detail::AssetBox& data,
+                                    Detail::ImportSidecar& sidecar)
         {
             Detail::AssetWarnings warnings;
             if (kind == Detail::AssetKind::Shader)
@@ -255,13 +234,19 @@ namespace Fenrir
                 data = Detail::AssetBox(new FontData(std::move(font)), &Detail::DestroyAssetData<FontData>);
                 return {};
             }
+            ImageImportOptions options;
+            if (const std::optional<std::string> assetPath = Detail::RootRelative(state.root, file))
+            {
+                sidecar.diagnostics =
+                    Detail::ReadImportSidecar(state, *assetPath, Describe<ImageImportOptions>::Description(), &options);
+            }
             std::vector<std::byte> bytes;
             if (!Detail::ReadAssetFile(file, bytes))
             {
                 return "the file could not be read";
             }
-            Detail::ImageImport imported =
-                Detail::IsCubemapFile(file) ? Detail::ImportCubemapFile(file, bytes) : Detail::ImportImage(bytes);
+            Detail::ImageImport imported = Detail::IsCubemapFile(file) ? Detail::ImportCubemapFile(file, bytes, options)
+                                                                       : Detail::ImportImage(bytes, options);
             if (!imported.image)
             {
                 return std::move(imported.error);
@@ -304,6 +289,18 @@ namespace Fenrir
                 Serialisation::FromTree(tree, *into.type, registry, slots, into.value, "", logger);
             assert(copied.status == Serialisation::BridgeStatus::Succeeded && copied.diagnostics.empty() &&
                    "a value's own tree reads back whole");
+        }
+
+        // Keeps what the image file `key`'s sidecar gave its import, for later loads to report, and watches the sidecar
+        // as `stamp` when `watch` (ADR-0084).
+        void KeepImageSidecar(Detail::AssetStoreState& state, const std::string& key, Detail::ImportSidecar sidecar,
+                              std::optional<ReloadWatcher::Stamp> stamp, bool watch)
+        {
+            state.sidecars.insert_or_assign(key, std::move(sidecar));
+            if (watch && state.watcher)
+            {
+                state.watcher->TrackSidecar(key, Detail::AssetKind::Image, stamp, ReloadWatcher::Clock::now());
+            }
         }
 
         // Logs that the changed file `path` did not reload as a `kind`, and why: its assets keep what they loaded.
@@ -661,17 +658,28 @@ namespace Fenrir
 
     Detail::AssetSlot AssetStore::LoadSlot(Detail::AssetKind kind, std::string_view path, std::uint32_t owner,
                                            std::optional<LoadDiagnostic>& diagnostic,
-                                           std::vector<std::string>& failedUnits)
+                                           std::vector<std::string>& failedUnits,
+                                           std::vector<Serialisation::Diagnostic>& diagnostics)
     {
         const bool quiet = std::exchange(m_state->quietNextLoad, false);
         const bool builtin = path.starts_with(BuiltinPrefix);
         const AssetPath resolved = builtin ? AssetPath{{}, {}, false, std::string(path)} : Resolve(m_state->root, path);
         Detail::AssetTable& table = TableOf(*m_state, kind);
-        // Every load of a model file's assets reports what its import left out.
-        if (const auto failed = m_state->modelFailures.find(resolved.key.substr(0, resolved.key.find('#')));
-            !builtin && failed != m_state->modelFailures.end())
+        // Every load of a model file's assets reports what its import left out, and what its sidecar's read found.
+        const std::string fileKey = resolved.key.substr(0, resolved.key.find('#'));
+        const auto reportImport = [&] {
+            if (const auto failed = m_state->modelFailures.find(fileKey); failed != m_state->modelFailures.end())
+            {
+                failedUnits = failed->second;
+            }
+            if (const auto sidecar = m_state->sidecars.find(fileKey); sidecar != m_state->sidecars.end())
+            {
+                diagnostics = sidecar->second.diagnostics;
+            }
+        };
+        if (!builtin)
         {
-            failedUnits = failed->second;
+            reportImport();
         }
         // A built-in name an import reserved, with no data registered yet, is not loaded.
         if (const auto loaded = table.byKey.find(resolved.key);
@@ -694,6 +702,7 @@ namespace Fenrir
             }
             diagnostic = LoadDiagnostic{resolved.key, reason, std::move(message)};
             failedUnits.clear();
+            diagnostics.clear();
             return {};
         };
 
@@ -743,21 +752,24 @@ namespace Fenrir
                 return fail(LoadFailure::LabelNotFound, "a model file's meshes, materials, images, skeletons and clips "
                                                         "load by label, such as 'file#Mesh0'");
             }
-            const std::string fileKey = Utf8Text(resolved.file);
             if (!TableOf(*m_state, Detail::AssetKind::Model).byKey.contains(fileKey))
             {
                 if (std::string problem = ImportModelFile(resolved.file, fileKey, owner); !problem.empty())
                 {
                     return fail(LoadFailure::ImportFailed, std::move(problem));
                 }
-                if (const auto failed = m_state->modelFailures.find(fileKey); failed != m_state->modelFailures.end())
-                {
-                    failedUnits = failed->second;
-                }
+                reportImport();
             }
             const auto found = table.byKey.find(resolved.key);
             if (found == table.byKey.end())
             {
+                const auto sidecar = m_state->sidecars.find(fileKey);
+                if (sidecar != m_state->sidecars.end() && !Kept(sidecar->second.keep, kind))
+                {
+                    return fail(LoadFailure::LabelNotFound,
+                                std::format("the model's import options drop its {}s, so it has none labelled '{}'",
+                                            KindName(kind), resolved.label));
+                }
                 return fail(LoadFailure::LabelNotFound,
                             std::format("the model has no {} labelled '{}'", KindName(kind), resolved.label));
             }
@@ -800,11 +812,14 @@ namespace Fenrir
             return fail(LoadFailure::LabelNotFound,
                         "an image file has no sub-asset called '" + resolved.label + "', or any other");
         }
-        // Looked at before the read, so a write during it is a change the watcher sees.
+        // Looked at before the read, so a write during it is a change the watcher sees; an image's sidecar too.
         const std::optional<ReloadWatcher::Stamp> stamp =
             m_state->watcher ? Detail::StampOf(resolved.file) : std::nullopt;
+        const std::optional<ReloadWatcher::Stamp> sidecarStamp =
+            m_state->watcher ? Detail::StampOf(Detail::SidecarFileOf(resolved.key)) : std::nullopt;
         Detail::AssetBox data(nullptr, nullptr);
-        if (std::string problem = ImportFileAsset(kind, resolved.file, data); !problem.empty())
+        Detail::ImportSidecar sidecar;
+        if (std::string problem = ImportFileAsset(*m_state, kind, resolved.file, data, sidecar); !problem.empty())
         {
             return fail(LoadFailure::ImportFailed, std::move(problem));
         }
@@ -813,6 +828,14 @@ namespace Fenrir
         {
             m_state->watcher->Track(resolved.key, RootRelative(m_state->root, resolved.file).value_or(resolved.key),
                                     kind, stamp, ReloadWatcher::Clock::now());
+        }
+        if (kind == Detail::AssetKind::Image)
+        {
+            // Reported by this load and every later one, as a model file's sidecar is. An image outside the root reads
+            // no sidecar (ImportFileAsset), so has none to watch.
+            diagnostics = sidecar.diagnostics;
+            KeepImageSidecar(*m_state, resolved.key, std::move(sidecar), sidecarStamp,
+                             RootRelative(m_state->root, resolved.file).has_value());
         }
         return slot;
     }
@@ -979,9 +1002,10 @@ namespace Fenrir
                 return refuse(std::format("expected {}, found a data asset's `.json5` envelope", expected));
             }
             std::vector<std::string> failedUnits;
+            std::vector<Serialisation::Diagnostic> sidecarDiagnostics;
             targetKind = *kind;
             m_state->quietNextLoad = true;
-            slot = LoadSlot(*kind, target, owner, failure, failedUnits);
+            slot = LoadSlot(*kind, target, owner, failure, failedUnits, sidecarDiagnostics);
         }
         else
         {
@@ -1468,12 +1492,22 @@ namespace Fenrir
         }
         const Detail::AssetSlot slot{found->second, table.records[found->second].generation};
         const std::string assetPath = Detail::PathOf(*m_state, kind, slot).value_or(fileKey);
+        // Looked at before the read, so a write during it is a change the sidecar's watch sees.
+        const std::optional<ReloadWatcher::Stamp> sidecarStamp =
+            kind == Detail::AssetKind::Image ? Detail::StampOf(Detail::SidecarFileOf(fileKey)) : std::nullopt;
         // Imported into its own box, so a failure leaves the asset as it was.
         Detail::AssetBox data(nullptr, nullptr);
-        if (const std::string problem = ImportFileAsset(kind, Utf8Path(fileKey), data); !problem.empty())
+        Detail::ImportSidecar sidecar;
+        if (const std::string problem = ImportFileAsset(*m_state, kind, Utf8Path(fileKey), data, sidecar);
+            !problem.empty())
         {
             LogKept(*m_state->logger, kind, assetPath, problem);
             return;
+        }
+        if (kind == Detail::AssetKind::Image)
+        {
+            KeepImageSidecar(*m_state, fileKey, std::move(sidecar), sidecarStamp,
+                             Detail::WatchesSidecarOf(*m_state, fileKey));
         }
         if (ReplaceSlot(kind, slot, std::move(data)))
         {

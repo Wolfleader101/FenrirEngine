@@ -1,10 +1,12 @@
 #include "AssetWatcher.hpp"
 
+#include <algorithm>
 #include <fstream>
 #include <system_error>
 #include <utility>
 
 #include "AssetStoreState.hpp"
+#include "Envelope.hpp"
 #include "FenrirLogger/ILogger.hpp"
 
 namespace Fenrir::Detail
@@ -31,21 +33,38 @@ namespace Fenrir::Detail
         return ReloadWatcher::Stamp{modified, size};
     }
 
+    std::filesystem::path SidecarFileOf(const std::string& key)
+    {
+        return Utf8Path(SidecarPathOf(key));
+    }
+
+    bool WatchesSidecarOf(const AssetStoreState& state, const std::string& key)
+    {
+        return state.watcher && state.watcher->WatchesSidecarOf(key);
+    }
+
     void AssetWatcher::Track(const std::string& key, std::string name, AssetKind kind,
                              std::optional<ReloadWatcher::Stamp> stamp, ReloadWatcher::Clock::time_point now)
     {
-        Start(m_files, key, std::move(name), kind, stamp, now);
+        Start(m_files, key, Utf8Path(key), std::move(name), kind, stamp, now);
+    }
+
+    void AssetWatcher::TrackSidecar(const std::string& key, AssetKind kind, std::optional<ReloadWatcher::Stamp> stamp,
+                                    ReloadWatcher::Clock::time_point now)
+    {
+        Start(m_sidecars, key, SidecarFileOf(key), SidecarPathOf(key), kind, stamp, now);
     }
 
     void AssetWatcher::Forget(const std::string& key)
     {
         m_files.erase(key);
+        m_sidecars.erase(key);
     }
 
     void AssetWatcher::TrackScene(const std::string& key, std::string name, std::optional<ReloadWatcher::Stamp> stamp,
                                   ReloadWatcher::Clock::time_point now)
     {
-        Start(m_scenes, key, std::move(name), AssetKind::Data, stamp, now);
+        Start(m_scenes, key, Utf8Path(key), std::move(name), AssetKind::Data, stamp, now);
     }
 
     void AssetWatcher::ForgetScene(const std::string& key)
@@ -53,9 +72,9 @@ namespace Fenrir::Detail
         m_scenes.erase(key);
     }
 
-    void AssetWatcher::Start(std::map<std::string, WatchedFile>& files, const std::string& key, std::string name,
-                             AssetKind kind, std::optional<ReloadWatcher::Stamp> stamp,
-                             ReloadWatcher::Clock::time_point now)
+    void AssetWatcher::Start(std::map<std::string, WatchedFile>& files, const std::string& key,
+                             std::filesystem::path path, std::string name, AssetKind kind,
+                             std::optional<ReloadWatcher::Stamp> stamp, ReloadWatcher::Clock::time_point now)
     {
         if (const auto watched = files.find(key); watched != files.end())
         {
@@ -63,7 +82,7 @@ namespace Fenrir::Detail
             watched->second.missing = !stamp.has_value();
             return;
         }
-        WatchedFile file{Utf8Path(key), std::move(name), kind, ReloadWatcher(m_settings), !stamp.has_value()};
+        WatchedFile file{std::move(path), std::move(name), kind, ReloadWatcher(m_settings), !stamp.has_value()};
         file.watcher.MarkLoaded(stamp);
         // A first look now, as though made a part of the interval ago, at the stamp just read rather than the disk: the
         // file's next look is that part sooner than a whole interval, so files loaded together do not all look on the
@@ -73,7 +92,8 @@ namespace Fenrir::Detail
         files.emplace(key, std::move(file));
     }
 
-    bool AssetWatcher::Look(WatchedFile& file, ReloadWatcher::Clock::time_point now, ILogger& logger)
+    bool AssetWatcher::Look(WatchedFile& file, ReloadWatcher::Clock::time_point now, ILogger& logger,
+                            std::optional<std::chrono::milliseconds> goneSettles)
     {
         bool looked = false;
         bool found = false;
@@ -85,6 +105,25 @@ namespace Fenrir::Detail
         };
         const auto canBeOpened = [&] { return std::ifstream(file.path, std::ios::binary).is_open(); };
         const ReloadWatcher::Watch watch = file.watcher.Poll(now, lookAtFile, canBeOpened);
+        if (goneSettles && looked && !found && !file.missing)
+        {
+            // A deleted sidecar leaves its file the default options, which it reimports with (ADR-0084), once it has
+            // stayed gone for the debounce: an editor that saves by deleting and renaming puts it back sooner.
+            const ReloadWatcher::Clock::time_point since = file.goneSince.value_or(now);
+            file.goneSince = since;
+            if (now - since < *goneSettles)
+            {
+                return false;
+            }
+            file.goneSince.reset();
+            file.missing = true;
+            file.watcher.MarkLoaded(std::nullopt);
+            return true;
+        }
+        if (looked && found)
+        {
+            file.goneSince.reset();
+        }
         if (looked && !found && !file.missing)
         {
             // A deleted file keeps what it loaded (ADR-0081 §1); whatever is written there next is a change.
@@ -114,6 +153,15 @@ namespace Fenrir::Detail
         for (auto& [key, file] : m_files)
         {
             if (Look(file, now, logger))
+            {
+                changed.emplace_back(key, file.kind);
+            }
+        }
+        for (auto& [key, file] : m_sidecars)
+        {
+            // A sidecar's change reimports the file it configures, once though both changed.
+            if (Look(file, now, logger, m_settings.debounce) &&
+                std::ranges::find(changed, key, &std::pair<std::string, AssetKind>::first) == changed.end())
             {
                 changed.emplace_back(key, file.kind);
             }

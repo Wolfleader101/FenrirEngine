@@ -98,6 +98,11 @@ namespace Fenrir::Render
         return levels;
     }
 
+    std::uint32_t MipLevelsOf(const ImageData& image)
+    {
+        return image.mipmaps ? MipCount(image.width, image.height) : 1;
+    }
+
     TextureFormat TextureFormatOf(const ImageData& image)
     {
         if (image.format == ImageFormat::RGBA16F)
@@ -214,5 +219,16 @@ namespace Fenrir::Render
             }
             device.WriteTexture(texture, mip, layer, current);
         }
+    }
+
+    void WriteImageLayer(GraphicsDevice& device, TextureHandle texture, std::uint32_t layer, std::uint32_t mipLevels,
+                         std::span<const std::byte> pixels, const ImageData& image)
+    {
+        if (mipLevels <= 1)
+        {
+            device.WriteTexture(texture, 0, layer, pixels);
+            return;
+        }
+        WriteWithMips(device, texture, layer, mipLevels, pixels, image.width, image.height, CodecOf(image));
     }
 } // namespace Fenrir::Render

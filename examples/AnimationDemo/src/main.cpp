@@ -1,14 +1,18 @@
 #include <memory>
+#include <optional>
 #include <utility>
 
 #include "AnimationScenes.hpp"
 #include "FenrirAnimation/Animation.hpp"
+#include "FenrirAnimation/Generated/FenrirAnimationTypes.hpp"
 #include "FenrirApp/App.hpp"
+#include "FenrirAssets/Project.hpp"
 #include "FenrirDemoScaffold/DemoScaffold.hpp"
 #include "FenrirLogger/ConsoleLogger.hpp"
 #include "FenrirSkeleton/Skeletons.hpp"
 
 #ifdef ANIMATION_DEMO_PHYSICS
+#include "FenrirPhysics/Generated/FenrirPhysicsTypes.hpp"
 #include "FenrirPhysics/Physics.hpp"
 #endif
 
@@ -24,8 +28,9 @@ namespace
     // Skeletons owner it was installed with. The renderer finds the skinning source Skeletons registers.
     struct AnimationPackages
     {
-        explicit AnimationPackages(Fenrir::App& app)
-            : skeletons(Fenrir::Skeletons::Install(app)), animation(Fenrir::Animation::Install(app, skeletons))
+        AnimationPackages(Fenrir::App& app, Fenrir::Project& project)
+            : skeletons(Fenrir::Skeletons::Install(app)),
+              animation(Fenrir::Animation::Install(app, skeletons, project.Get<Fenrir::AnimationConfig>()))
         {
         }
 
@@ -34,14 +39,15 @@ namespace
     };
 } // namespace
 
-int main()
+int main(int argc, char** argv)
 {
     Fenrir::App app(std::make_unique<Fenrir::ConsoleLogger>());
 
 #ifdef ANIMATION_DEMO_PHYSICS
-    // For scene 5's shield and boxes. Before the scaffold, so it ends after it: the scaffold destroys the active scene,
-    // its physics world with it, while physics is still there.
-    Fenrir::Physics physics = Fenrir::Physics::Install(app);
+    // For scene 5's shield and boxes, filled by installPackages from the project's Fenrir::PhysicsConfig. Declared
+    // before the scaffold, so it ends after it: the scaffold destroys the active scene, its physics world with it,
+    // while physics is still there.
+    std::optional<Fenrir::Physics> physics;
 #endif
 
     FenrirDemo::DemoConfig config;
@@ -53,8 +59,11 @@ int main()
     // The demo panel's Frame section: the frame time, fps, draws and instances, which Crowd's readouts sit beside.
     config.frameStats = true;
     // The scaffold keeps them, after its own packages and before Scripting.
-    config.installPackages = [](Fenrir::App& installing) -> std::shared_ptr<void> {
-        return std::make_shared<AnimationPackages>(installing);
+    config.installPackages = [&](Fenrir::App& installing, Fenrir::Project& project) -> std::shared_ptr<void> {
+#ifdef ANIMATION_DEMO_PHYSICS
+        physics.emplace(Fenrir::Physics::Install(installing, project.Get<Fenrir::PhysicsConfig>()));
+#endif
+        return std::make_shared<AnimationPackages>(installing, project);
     };
 #ifdef FENRIR_DEMO_SCRIPT_ASSEMBLY
     // Scenes 8 and 9, the C# twins of Playback and Bone attachments, through the skeleton and animation extensions.
@@ -64,6 +73,8 @@ int main()
     config.scriptingExtensions = {Fenrir::Skeletons::ScriptingExtension(), Fenrir::Animation::ScriptingExtension()};
 #endif
 
+    // `--project <path>` and `--set Type.field=value` over the FENRIR_DEMO_* switches (examples/DemoScaffold/README.md).
+    config.run = FenrirDemo::DemoRunOptions::FromCommandLine(argc, argv, &config.runProblems);
     FenrirDemo::DemoScaffold demo = FenrirDemo::DemoScaffold::Install(app, std::move(config));
     return demo.Run();
 }

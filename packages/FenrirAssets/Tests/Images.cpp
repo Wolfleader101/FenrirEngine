@@ -2,12 +2,16 @@
 #include <array>
 #include <cstddef>
 #include <cstring>
+#include <format>
 #include <span>
+#include <string>
+#include <string_view>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 
 #include "AssetsTest.hpp"
+#include "DataAssetsTest.hpp"
 
 using AssetsTest::AssetsApp;
 
@@ -169,4 +173,163 @@ TEST_CASE("An image whose pixels do not match its size is refused", "[assets][im
 
     INFO("each refusal is logged");
     REQUIRE(test.errors->size() == 4);
+}
+
+namespace
+{
+    using AssetsTest::TempRoot;
+
+    // An image sidecar's envelope (ADR-0084) holding `data`, the fields of ImageImportOptions.
+    std::string ImageSidecar(std::string_view data)
+    {
+        return AssetsTest::SidecarEnvelope("Fenrir::ImageImportOptions", data);
+    }
+
+    // An asset root of the test's own holding copies of image fixtures, beside which a test writes sidecars.
+    struct ImageSidecarApp
+    {
+        TempRoot root;
+        AssetsApp test{Fenrir::AssetsConfig{root.Path()}};
+
+        // Copies the fixture `file` of `fixtures/` to the root, by the same name.
+        void Copy(std::string_view file) const
+        {
+            root.Copy(AssetsTest::Fixtures() / file, file);
+        }
+
+        Fenrir::LoadResult<Fenrir::Image> Load(const std::string& file)
+        {
+            Fenrir::LoadResult<Fenrir::Image> loaded = test.store.Load<Fenrir::Image>(file, Fenrir::AssetOwner::App());
+            INFO("the image loads: " << (loaded.diagnostic ? loaded.diagnostic->importerMessage : std::string()));
+            REQUIRE(loaded.Ok());
+            return loaded;
+        }
+
+        const Fenrir::ImageData& Image(const Fenrir::LoadResult<Fenrir::Image>& loaded) const
+        {
+            const Fenrir::ImageData* image = test.store.TryGet(loaded.handle);
+            REQUIRE(image != nullptr);
+            return *image;
+        }
+    };
+} // namespace
+
+TEST_CASE("An image with no sidecar imports with today's colour spaces and mipmaps", "[assets][images][import-options]")
+{
+    ImageSidecarApp app;
+    app.Copy("fourbytwo.png");
+    app.Copy("twobytwo.hdr");
+    const Fenrir::LoadResult<Fenrir::Image> png = app.Load("fourbytwo.png");
+    const Fenrir::LoadResult<Fenrir::Image> hdr = app.Load("twobytwo.hdr");
+
+    INFO("both loads succeed whole, with no diagnostic");
+    REQUIRE(png.Status() == Fenrir::LoadStatus::Succeeded);
+    REQUIRE(hdr.Status() == Fenrir::LoadStatus::Succeeded);
+    INFO("the PNG is sRGB and the HDR linear, both with mipmaps");
+    REQUIRE(app.Image(png).colourSpace == Fenrir::ColourSpace::Srgb);
+    REQUIRE(app.Image(hdr).colourSpace == Fenrir::ColourSpace::Linear);
+    REQUIRE(app.Image(png).mipmaps);
+    REQUIRE(app.Image(hdr).mipmaps);
+}
+
+TEST_CASE("A sidecar forces a PNG linear and an HDR sRGB", "[assets][images][import-options]")
+{
+    ImageSidecarApp app;
+    app.Copy("fourbytwo.png");
+    app.Copy("twobytwo.hdr");
+    app.root.Write("fourbytwo.png.import.json5", ImageSidecar("{ colourSpace: \"Linear\" }"));
+    app.root.Write("twobytwo.hdr.import.json5", ImageSidecar("{ colourSpace: \"Srgb\" }"));
+    const Fenrir::LoadResult<Fenrir::Image> png = app.Load("fourbytwo.png");
+    const Fenrir::LoadResult<Fenrir::Image> hdr = app.Load("twobytwo.hdr");
+
+    REQUIRE(png.Status() == Fenrir::LoadStatus::Succeeded);
+    REQUIRE(hdr.Status() == Fenrir::LoadStatus::Succeeded);
+    INFO("the colour space is the sidecar's; the format and pixels are the file's");
+    const Fenrir::ImageData& pngImage = app.Image(png);
+    REQUIRE(pngImage.colourSpace == Fenrir::ColourSpace::Linear);
+    REQUIRE(pngImage.format == Fenrir::ImageFormat::RGBA8);
+    REQUIRE(BytePixel(pngImage, 0, 0) == std::array<unsigned, 4>{255, 0, 0, 255});
+    const Fenrir::ImageData& hdrImage = app.Image(hdr);
+    REQUIRE(hdrImage.colourSpace == Fenrir::ColourSpace::Srgb);
+    REQUIRE(hdrImage.format == Fenrir::ImageFormat::RGBA32F);
+    INFO("mipmaps keep their default");
+    REQUIRE(pngImage.mipmaps);
+    REQUIRE(hdrImage.mipmaps);
+}
+
+TEST_CASE("A sidecar's mipmaps false reaches the image", "[assets][images][import-options]")
+{
+    ImageSidecarApp app;
+    app.Copy("fourbytwo.png");
+    app.root.Write("fourbytwo.png.import.json5", ImageSidecar("{ mipmaps: false }"));
+    const Fenrir::LoadResult<Fenrir::Image> loaded = app.Load("fourbytwo.png");
+
+    REQUIRE(loaded.Status() == Fenrir::LoadStatus::Succeeded);
+    const Fenrir::ImageData& image = app.Image(loaded);
+    REQUIRE_FALSE(image.mipmaps);
+    INFO("the colour space keeps today's rule");
+    REQUIRE(image.colourSpace == Fenrir::ColourSpace::Srgb);
+}
+
+TEST_CASE("A cubemap file's sidecar applies to every face", "[assets][images][import-options]")
+{
+    ImageSidecarApp app;
+    for (const std::string_view file : {"sky.cubemap", "px.png", "nx.png", "py.png", "ny.png", "pz.png", "nz.png"})
+    {
+        app.root.Copy(AssetsTest::Fixtures() / "cubemap" / file, file);
+    }
+    app.root.Write("sky.cubemap.import.json5", ImageSidecar("{ colourSpace: \"Linear\", mipmaps: false }"));
+    const Fenrir::LoadResult<Fenrir::Image> loaded = app.Load("sky.cubemap");
+
+    REQUIRE(loaded.Status() == Fenrir::LoadStatus::Succeeded);
+    const Fenrir::ImageData& image = app.Image(loaded);
+    REQUIRE(image.shape == Fenrir::ImageShape::Cubemap);
+    REQUIRE(image.colourSpace == Fenrir::ColourSpace::Linear);
+    REQUIRE_FALSE(image.mipmaps);
+}
+
+TEST_CASE("A broken image sidecar applies what read, and makes the load Partial with located diagnostics",
+          "[assets][images][import-options]")
+{
+    ImageSidecarApp app;
+    app.Copy("fourbytwo.png");
+
+    SECTION("a value of the wrong kind keeps its default; the fields that read apply")
+    {
+        app.root.Write("fourbytwo.png.import.json5",
+                       ImageSidecar("{\n    colourSpace: \"Greyscale\",\n    mipmaps: false,\n  }"));
+        const Fenrir::LoadResult<Fenrir::Image> loaded = app.Load("fourbytwo.png");
+        REQUIRE(loaded.Status() == Fenrir::LoadStatus::Partial);
+        const Fenrir::Serialisation::Diagnostic* colour = AssetsTest::FindDiagnostic(loaded.diagnostics, "colourSpace");
+        REQUIRE(colour != nullptr);
+        INFO("the diagnostic names the sidecar, at the value's line");
+        REQUIRE(colour->path == "fourbytwo.png.import.json5");
+        REQUIRE(colour->line == 6);
+        const Fenrir::ImageData& image = app.Image(loaded);
+        REQUIRE(image.colourSpace == Fenrir::ColourSpace::Srgb);
+        REQUIRE_FALSE(image.mipmaps);
+        INFO("a later load of the image reports the same");
+        REQUIRE(app.test.store.Load<Fenrir::Image>("fourbytwo.png", Fenrir::AssetOwner::App()).diagnostics ==
+                loaded.diagnostics);
+    }
+    SECTION("text that does not parse leaves every default")
+    {
+        app.root.Write("fourbytwo.png.import.json5",
+                       "{\n  format: 1,\n  type: \"Fenrir::ImageImportOptions\",\n  data: {");
+        const Fenrir::LoadResult<Fenrir::Image> loaded = app.Load("fourbytwo.png");
+        REQUIRE(loaded.Status() == Fenrir::LoadStatus::Partial);
+        REQUIRE_FALSE(loaded.diagnostics.empty());
+        REQUIRE(loaded.diagnostics[0].path == "fourbytwo.png.import.json5");
+        REQUIRE(app.Image(loaded).colourSpace == Fenrir::ColourSpace::Srgb);
+        REQUIRE(app.Image(loaded).mipmaps);
+    }
+    SECTION("a model's options leave every default")
+    {
+        app.root.Write("fourbytwo.png.import.json5",
+                       "{ format: 1, type: \"Fenrir::ModelImportOptions\", version: 1, data: { mipmaps: false } }");
+        const Fenrir::LoadResult<Fenrir::Image> loaded = app.Load("fourbytwo.png");
+        REQUIRE(loaded.Status() == Fenrir::LoadStatus::Partial);
+        REQUIRE(AssetsTest::FindDiagnostic(loaded.diagnostics, "Fenrir::ImageImportOptions") != nullptr);
+        REQUIRE(app.Image(loaded).mipmaps);
+    }
 }

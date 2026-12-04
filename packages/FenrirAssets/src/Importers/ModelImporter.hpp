@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "FenrirAssets/ClipData.hpp"
+#include "FenrirAssets/ImportOptions.hpp"
 #include "FenrirAssets/MaterialData.hpp"
 #include "FenrirAssets/MeshData.hpp"
 #include "FenrirAssets/Model.hpp"
@@ -159,6 +160,17 @@ namespace Fenrir::Detail
         std::vector<ImportedClip> clips;
         /** @brief Filled by ResolveSkinning. */
         std::vector<ImportedSkeleton> skeletons;
+        /**
+         * @brief The up axis the backend took the file's data to be in, unit length, which its root nodes already turn
+         * to +Y: an FBX file's header axis, and +Y for glTF and OBJ.
+         */
+        Math::Vec3 up{0.0f, 1.0f, 0.0f};
+        /**
+         * @brief The node the import options name as every skeleton's owner (ModelImportOptions::skeletonRoot), by
+         * index into `nodes`; -1 when they name none. ResolveSkinning takes it over `skeletonNode` and the nearest
+         * non-bone ancestor wherever it is no bone and above the skeleton's root bones.
+         */
+        std::int32_t skeletonRoot = -1;
         /** @brief Problems that leave the model usable (a primitive skipped, a repeated bone name). */
         std::vector<std::string> warnings;
         /**
@@ -175,11 +187,28 @@ namespace Fenrir::Detail
 
     /**
      * @brief Reads the model file at `file` (absolute) with the importer for its format, then normalises what it gave:
-     * rotations made unit quaternions, normals generated for meshes without them, and skins resolved into skeletons
-     * (ResolveSkinning). The private model importer seam (ADR-0021, ADR-0031): cgltf reads glTF and GLB, ufbx reads
-     * FBX and OBJ, and nothing outside FenrirAssets's sources sees either.
+     * rotations made unit quaternions, normals generated for meshes without them, `options` applied (ApplyOptions),
+     * and skins resolved into skeletons (ResolveSkinning). The private model importer seam (ADR-0021, ADR-0031): cgltf
+     * reads glTF and GLB, ufbx reads FBX and OBJ, and nothing outside FenrirAssets's sources sees either.
      */
-    [[nodiscard]] ModelImport ImportModel(const std::filesystem::path& file);
+    [[nodiscard]] ModelImport ImportModel(const std::filesystem::path& file, const ModelImportOptions& options);
+
+    /**
+     * @brief Applies `options` (ADR-0084) to what a backend read, before ResolveSkinning:
+     * - each kind `options.keep` drops is emptied: meshes taken off their nodes; materials left for the store to put
+     *   `builtin:white` in place of; images taken off the materials, leaving their shaders' defaults; skins and the
+     *   format's bone marks, so no skeleton is made and a skinned mesh is rigid; clips;
+     * - `options.clips`, when not empty and clips are kept, keeps only the clips it names, warning of a name no clip
+     *   has;
+     * - `options.scale`, and the turn from `options.axes` to +Y in place of the one from `model.up`, are multiplied
+     *   into the root nodes and the clip keys on them, so the model, its skeletons and its clips move together. The
+     *   backend's own turn is undone as the shortest arc from `model.up` to +Y, which ufbx's turn for an FBX file is
+     *   for the usual right-handed headers; a header whose front axis makes ufbx turn otherwise is off by a turn
+     *   about +Y;
+     * - `options.skeletonRoot` is found by name into `model.skeletonRoot`, warning when no node, or more than one, has
+     *   it.
+     */
+    void ApplyOptions(ModelImport& model, const ModelImportOptions& options);
 
     /** @brief cgltf's half of the seam: a glTF or GLB file, before normalisation. */
     [[nodiscard]] ModelImport ImportGltf(const std::filesystem::path& file);

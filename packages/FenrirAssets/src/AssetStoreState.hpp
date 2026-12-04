@@ -19,7 +19,9 @@
 
 #include "AssetSource.hpp"
 #include "FenrirAssets/AssetStore.hpp"
+#include "FenrirAssets/ImportOptions.hpp"
 #include "FenrirSerialisation/Bridge.hpp"
+#include "FenrirSerialisation/Diagnostic.hpp"
 #include "FenrirSerialisation/Value.hpp"
 #include "FenrirTypes/TypeDescription.hpp"
 
@@ -175,6 +177,18 @@ namespace Fenrir::Detail
         std::deque<std::pair<std::uint32_t, ImageRegion>> imageUpdates;
     };
 
+    /** @brief What a model or image file's import sidecar gave its last import (ADR-0084). */
+    struct ImportSidecar
+    {
+        /** @brief The located diagnostics of its read, each logged once; the load is `Partial` when there are any. */
+        std::vector<Serialisation::Diagnostic> diagnostics;
+        /**
+         * @brief A model file's: the kinds of sub-asset it kept, which name why a dropped kind's label does not load.
+         * An image file's keeps everything, and is never asked.
+         */
+        ModelImportKeep keep;
+    };
+
     /** @brief Every asset of one kind, and the loaded ones by path. */
     struct AssetTable
     {
@@ -207,6 +221,8 @@ namespace Fenrir::Detail
         std::unordered_map<std::string, Serialisation::Value> fileTrees;
         /** @brief By model file key, the units its last import left out, for the files that left any out. */
         std::unordered_map<std::string, std::vector<std::string>> modelFailures;
+        /** @brief By model or image file key, what its sidecar gave its last import. */
+        std::unordered_map<std::string, ImportSidecar> sidecars;
         /**
          * @brief Guards a data asset record's `logged` while TryGet notes a read as a type the record is not: TryGet is
          * a read, which may run alongside others.
@@ -271,6 +287,12 @@ namespace Fenrir::Detail
      * files it under `key` unless the key is empty.
      */
     AssetSlot InsertAsset(AssetTable& table, AssetBox data, OwnerId owner, std::string key);
+
+    /**
+     * @brief Whether the store watches the import sidecar of the file `key` names; never with hot reload off. Declared
+     * here rather than beside AssetWatcher, whose header reaches FenrirCore, so AssetsProbe can ask.
+     */
+    [[nodiscard]] bool WatchesSidecarOf(const AssetStoreState& state, const std::string& key);
 
     /** @brief The prefix of a built-in asset's name, which is its key rather than a path. */
     inline constexpr std::string_view BuiltinPrefix = "builtin:";

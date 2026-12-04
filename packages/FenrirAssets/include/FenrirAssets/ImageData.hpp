@@ -60,7 +60,7 @@ namespace Fenrir
 
     /**
      * @brief An image as plain CPU-side data (ADR-0021): its size, format, colour space and pixels. It has no mips:
-     * those are the renderer's.
+     * those are the renderer's, made at upload when `mipmaps` asks for them.
      *
      * Pixels are optional. An image with none is a render target, which a camera draws into and materials sample
      * (ADR-0026). With pixels it holds exactly `width * height` of them per face, rows top to bottom, and a cubemap's
@@ -83,6 +83,11 @@ namespace Fenrir
         ColourSpace colourSpace = ColourSpace::Srgb;
         /** @brief One picture, or six cubemap faces. */
         ImageShape shape = ImageShape::Flat;
+        /**
+         * @brief Whether the renderer makes a full mip chain at upload; without one it uploads the pixels as one level.
+         * An image file's sidecar can turn it off (ImageImportOptions).
+         */
+        bool mipmaps = true;
         /** @brief The pixels, `BytesPerPixel(format)` bytes each; empty for a render target. */
         std::vector<std::byte> pixels;
     };

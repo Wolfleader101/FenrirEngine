@@ -1,5 +1,6 @@
 # FenrirAssets' test package's selection: the header to read, relative to this file, and each type's role. Its data
-# asset types are the data asset tests'; its components and scene resource are the scene tests'.
+# asset types are the data asset tests'; its components and scene resource are the scene tests'; its settings type is the
+# project tests'.
 headers = ["DataAssetsTestPackage.hpp"]
 
 [types]
@@ -14,6 +15,7 @@ headers = ["DataAssetsTestPackage.hpp"]
 "AssetsTest::FrameCounter" = "component"
 "AssetsTest::Decal" = "component"
 "AssetsTest::Sky" = "scene-resource"
+"AssetsTest::GraphicsSettings" = "settings"
 
 # What tools/generate-type-registry writes for the package: FenrirAssets' tests compile it and register it. Its
 # components and scene resource are reached by name through the attachments FenrirECS's and FenrirScene's role hooks

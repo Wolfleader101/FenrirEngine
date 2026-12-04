@@ -105,7 +105,7 @@ namespace PhysicsDemo
         class PlaygroundScene
         {
           public:
-            explicit PlaygroundScene(Fenrir::Physics& physics) : m_physics(&physics)
+            explicit PlaygroundScene(std::optional<Fenrir::Physics>& physics) : m_physics(&physics)
             {
             }
 
@@ -185,7 +185,7 @@ namespace PhysicsDemo
                 }
                 const ModelShape shape = ShapeOf(store, *data);
                 const Fenrir::CollisionMesh collisionMesh =
-                    m_physics->CreateCollisionMesh(shape.vertices, shape.indices);
+                    m_physics->value().CreateCollisionMesh(shape.vertices, shape.indices);
 
                 // Turned 45 degrees about Z, so it stands on an edge with a ridge on top, and scaled up.
                 const Fenrir::Math::Quat onEdge = Fenrir::Math::AngleAxis(0.785398f, Vec3(0.0f, 0.0f, 1.0f));
@@ -224,13 +224,13 @@ namespace PhysicsDemo
                 }
             }
 
-            Fenrir::Physics* m_physics;
+            std::optional<Fenrir::Physics>* m_physics;
             Fenrir::Entity m_paddle;
             double m_time = 0.0;
         };
     } // namespace
 
-    FenrirDemo::DemoScene Playground(Fenrir::App& app, Fenrir::Physics& physics)
+    FenrirDemo::DemoScene Playground(Fenrir::App& app, std::optional<Fenrir::Physics>& physics)
     {
         auto playground = std::make_shared<PlaygroundScene>(physics);
         app.AddSequentialSystem(Fenrir::SchedulePriority::Tick,

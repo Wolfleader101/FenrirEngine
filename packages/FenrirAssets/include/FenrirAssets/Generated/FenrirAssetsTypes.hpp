@@ -9,6 +9,8 @@
 #include "FenrirAssets/MaterialData.hpp"
 #include "FenrirAssets/MeshData.hpp"
 #include "FenrirAssets/AssetStore.hpp"
+#include "FenrirAssets/Project.hpp"
+#include "FenrirAssets/ImportOptions.hpp"
 
 #include "FenrirTypes/Describe.hpp"
 #include "FenrirTypes/TypeDescription.hpp"
@@ -42,11 +44,17 @@ namespace Fenrir::Generated::FenrirAssetsTypes
     extern const Fenrir::TypeDescription Fenrir_AssetHandle_Fenrir_Shader;
     extern const Fenrir::TypeDescription Fenrir_AssetHandle_Fenrir_Skeleton;
     extern const Fenrir::TypeDescription Fenrir_AssetsConfig;
+    extern const Fenrir::TypeDescription Fenrir_ImportColourSpace;
+    extern const Fenrir::TypeDescription Fenrir_ImageImportOptions;
+    extern const Fenrir::TypeDescription Fenrir_ImportAxes;
     extern const Fenrir::TypeDescription Fenrir_LodSettings;
     extern const Fenrir::TypeDescription Fenrir_SamplerFilter;
     extern const Fenrir::TypeDescription Fenrir_SamplerWrap;
     extern const Fenrir::TypeDescription Fenrir_SamplerDescription;
     extern const Fenrir::TypeDescription Fenrir_MaterialTexture;
+    extern const Fenrir::TypeDescription Fenrir_ModelImportKeep;
+    extern const Fenrir::TypeDescription Fenrir_ModelImportOptions;
+    extern const Fenrir::TypeDescription Fenrir_ProjectConfig;
 } // namespace Fenrir::Generated::FenrirAssetsTypes
 
 /** @brief The description of Fenrir::AssetHandle<Fenrir::BoneMask> that RegisterFenrirAssetsTypes adds. */
@@ -129,6 +137,30 @@ struct Fenrir::Describe<Fenrir::AssetsConfig>
     static const Fenrir::TypeDescription& Description() noexcept;
 };
 
+/** @brief The description of Fenrir::ImportColourSpace that RegisterFenrirAssetsTypes adds. */
+template <>
+struct Fenrir::Describe<Fenrir::ImportColourSpace>
+{
+    static constexpr Fenrir::Role role = Fenrir::Role::Enum;
+    static const Fenrir::TypeDescription& Description() noexcept;
+};
+
+/** @brief The description of Fenrir::ImageImportOptions that RegisterFenrirAssetsTypes adds. */
+template <>
+struct Fenrir::Describe<Fenrir::ImageImportOptions>
+{
+    static constexpr Fenrir::Role role = Fenrir::Role::Settings;
+    static const Fenrir::TypeDescription& Description() noexcept;
+};
+
+/** @brief The description of Fenrir::ImportAxes that RegisterFenrirAssetsTypes adds. */
+template <>
+struct Fenrir::Describe<Fenrir::ImportAxes>
+{
+    static constexpr Fenrir::Role role = Fenrir::Role::Enum;
+    static const Fenrir::TypeDescription& Description() noexcept;
+};
+
 /** @brief The description of Fenrir::LodSettings that RegisterFenrirAssetsTypes adds. */
 template <>
 struct Fenrir::Describe<Fenrir::LodSettings>
@@ -166,6 +198,30 @@ template <>
 struct Fenrir::Describe<Fenrir::MaterialTexture>
 {
     static constexpr Fenrir::Role role = Fenrir::Role::SharedStruct;
+    static const Fenrir::TypeDescription& Description() noexcept;
+};
+
+/** @brief The description of Fenrir::ModelImportKeep that RegisterFenrirAssetsTypes adds. */
+template <>
+struct Fenrir::Describe<Fenrir::ModelImportKeep>
+{
+    static constexpr Fenrir::Role role = Fenrir::Role::Nested;
+    static const Fenrir::TypeDescription& Description() noexcept;
+};
+
+/** @brief The description of Fenrir::ModelImportOptions that RegisterFenrirAssetsTypes adds. */
+template <>
+struct Fenrir::Describe<Fenrir::ModelImportOptions>
+{
+    static constexpr Fenrir::Role role = Fenrir::Role::Settings;
+    static const Fenrir::TypeDescription& Description() noexcept;
+};
+
+/** @brief The description of Fenrir::ProjectConfig that RegisterFenrirAssetsTypes adds. */
+template <>
+struct Fenrir::Describe<Fenrir::ProjectConfig>
+{
+    static constexpr Fenrir::Role role = Fenrir::Role::Settings;
     static const Fenrir::TypeDescription& Description() noexcept;
 };
 

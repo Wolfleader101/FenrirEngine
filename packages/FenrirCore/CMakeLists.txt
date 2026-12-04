@@ -1,7 +1,9 @@
 add_library(FenrirCore STATIC
     src/FenrirCore.cpp
     src/ReloadWatcher.cpp
+    src/ExecutableDirectory.cpp
     include/FenrirCore/FenrirCore.hpp
+    include/FenrirCore/ExecutableDirectory.hpp
     include/FenrirCore/ReloadWatcher.hpp
 )
 

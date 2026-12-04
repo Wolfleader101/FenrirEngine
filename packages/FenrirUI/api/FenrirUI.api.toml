@@ -1,0 +1,18 @@
+# FenrirUI's selection (ADR-0042, tools/describe-api/README.md): the headers to read, relative to this file, and each
+# type the package shares, with its role. The types C# reaches are the UI binding's own selection
+# (Scripting/api/FenrirUIScripting.api.toml); this one holds what a project file fills.
+headers = ["../include/FenrirUI/UI.hpp"]
+
+[types]
+# The switches UI::Install's config carries, which a project file fills (ADR-0084).
+"Fenrir::UISettings" = "settings"
+
+# What tools/generate-type-registry writes for the package (ADR-0074): its types' descriptions, the function registering
+# them, compiled into FenrirUI, and the test that their registered descriptions construct the defaults the description
+# records.
+[registration]
+header = "../include/FenrirUI/Generated/FenrirUITypes.hpp"
+source = "../src/Generated/FenrirUITypes.cpp"
+test = "../Tests/Generated/FenrirUITypesDefaultsTests.cpp"
+function = "Fenrir::Generated::RegisterFenrirUITypes"
+includes = ["FenrirUI/UI.hpp"]

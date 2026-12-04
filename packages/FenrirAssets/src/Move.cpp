@@ -38,35 +38,6 @@ namespace Fenrir
         using Detail::Utf8Path;
         using Detail::Utf8Text;
 
-        // ReadText logs each diagnostic; a move has no logger, and returns a file's syntax error in its result.
-        class NullLogger final : public ILogger
-        {
-          public:
-            void AddLogger(std::shared_ptr<ILogger>) override
-            {
-            }
-            void RemoveLogger(std::shared_ptr<ILogger>) override
-            {
-            }
-
-          protected:
-            void LogImpl(std::string_view) override
-            {
-            }
-            void InfoImpl(std::string_view) override
-            {
-            }
-            void WarnImpl(std::string_view) override
-            {
-            }
-            void ErrorImpl(std::string_view) override
-            {
-            }
-            void FatalImpl(std::string_view) override
-            {
-            }
-        };
-
         // Each field a file holds, in the order a visit pushes it (for a data asset, its base's fields first), as
         // FromTree reads them: a transient field is no file's, so none is walked.
         using VisitedField = Ser::HeldField<ValueRef>;
@@ -549,7 +520,8 @@ namespace Fenrir
         // Every edit is made in memory first, so a dry run lists exactly what a move writes.
         std::vector<Rewritten> rewritten;
         std::optional<std::string> movedText;
-        NullLogger quiet;
+        // ReadText logs each diagnostic; a move has no logger, and returns a file's syntax error in its result.
+        Detail::NullLogger quiet;
         ReferenceRewriter rewriter(fromPath, toPath);
         for (std::filesystem::recursive_directory_iterator it(normalRoot, error), end; !error && it != end;
              it.increment(error))
