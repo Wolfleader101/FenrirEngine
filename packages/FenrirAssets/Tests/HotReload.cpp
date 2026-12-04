@@ -398,12 +398,12 @@ namespace
     constexpr std::string_view ModelPath = "models/prop.gltf";
     constexpr std::string_view ShaderPath = "shaders/strength.fshader";
 
-    // A one-variant shader container whose `strength` parameter defaults to `strength`, as FenrirShaderCompiler would
-    // write it.
-    std::vector<std::byte> StrengthShader(float strength)
+    // A one-variant shader container named `name` whose `strength` parameter defaults to `strength`, as
+    // FenrirShaderCompiler would write it.
+    std::vector<std::byte> StrengthShader(float strength, std::string_view name = "Strength")
     {
         Fenrir::ShaderContainer container;
-        container.name = "Strength";
+        container.name = std::string(name);
         Fenrir::ShaderVariant variant;
         variant.stages.push_back({Fenrir::ShaderStage::Vertex, {0x07230203u, 1u, 2u}, {0x07230203u, 3u}});
         variant.stages.push_back({Fenrir::ShaderStage::Fragment, {0x07230203u, 4u}, {0x07230203u, 5u, 6u}});
@@ -763,7 +763,9 @@ TEST_CASE("A rewritten shader container reloads under its handle with its new pa
     RunFrames(test, 1);
     const std::uint32_t revision = test.store.Revision(loaded.handle);
 
-    WriteShader(root, ShaderPath, StrengthShader(4.0f));
+    // Under a longer name, so the rewrite changes the file's size: the watcher's stamp is its time and size, and a
+    // same-size rewrite within one tick of the file system's clock would go unseen.
+    WriteShader(root, ShaderPath, StrengthShader(4.0f, "Strength, rewritten"));
     RunFrames(test, 2);
 
     INFO("the same handle reads the new container's default, a revision on, and Reloaded() names it once");
