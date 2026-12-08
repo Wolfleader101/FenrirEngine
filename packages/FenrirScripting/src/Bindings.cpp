@@ -62,9 +62,16 @@ namespace Fenrir::Detail
         }
 
         // Puts `child` under `parent` (unparents it when `parent` is no entity), keeping its world transform or its
-        // Transform. Under the child itself or one of its descendants it is refused with an error, changing nothing.
+        // Transform. Under the child itself or one of its descendants, or keeping the world transform under a parent
+        // whose world scale has a zero component, it is refused with an error, changing nothing.
         void Reparent(App& app, const Entity& child, const Entity& parent, bool keepWorldTransform)
         {
+            // Under the parent it has already, nothing changes: re-adding it would only move it to the end of the
+            // children.
+            if (parent.IsValid() && child.GetComponent<Relationship>().parent == parent)
+            {
+                return;
+            }
             if (parent.IsValid() && IsWithin(parent, child))
             {
                 app.Logger()->Error(
@@ -72,6 +79,18 @@ namespace Fenrir::Detail
                     "own descendant.",
                     child.GetId(), parent.GetId());
                 return;
+            }
+            if (keepWorldTransform && parent.IsValid())
+            {
+                const Math::Vec3 scale = GetWorldTransform(parent).scale;
+                if (scale.x == 0.0f || scale.y == 0.0f || scale.z == 0.0f)
+                {
+                    app.Logger()->Error(
+                        "Scripting: cannot parent entity {} under entity {} keeping its world transform: "
+                        "the parent's world scale has a zero component, so no Transform puts it there.",
+                        child.GetId(), parent.GetId());
+                    return;
+                }
             }
             const Transform world = GetWorldTransform(child);
             Detach(child);
@@ -233,7 +252,9 @@ namespace Fenrir::ScriptingNatives
         {
             return false;
         }
-        const Entity linked = entities.GetEntity(value).GetComponent<Relationship>().parent;
+        // An entity created in this system has no Relationship until playback, and no parent.
+        const Entity alive = entities.GetEntity(value);
+        const Entity linked = alive.HasComponent<Relationship>() ? alive.GetComponent<Relationship>().parent : Entity();
         *parent = linked.IsValid() ? linked : Entity();
         return true;
     }
@@ -244,7 +265,8 @@ namespace Fenrir::ScriptingNatives
      * playback, or with `keepWorldTransform` false its Transform, relative to the new parent.
      *
      * A parent the active scene does not hold (another scene's entity, or one not alive) is refused with a logged
-     * error, recording nothing; so, at playback, is a parent that is the entity itself or one of its descendants.
+     * error, recording nothing; so, at playback, is a parent that is the entity itself or one of its descendants, or,
+     * keeping the world transform, one whose world scale has a zero component.
      * @return None when recorded or refused for its parent, EntityNotAlive when the entity is not alive, or NotActive
      * when scripting is not running.
      * @notrunning Fenrir::ChangeError::NotActive

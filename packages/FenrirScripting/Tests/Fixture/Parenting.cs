@@ -23,6 +23,20 @@ public static class Parenting
 
     public static void Destroy(uint entity) => new Entity(entity).Destroy();
 
+    private static uint created = uint.MaxValue;
+
+    // Creates an entity and parents it under `parent` at once; returns the parent it read before playback.
+    public static uint CreateUnder(uint parent)
+    {
+        var entity = Entity.Create();
+        entity.Parent = new Entity(parent);
+        created = entity.Value;
+        return entity.Parent.Value;
+    }
+
+    // The entity CreateUnder made.
+    public static uint Created() => created;
+
     // What re-parenting an entity that is not alive says: the message, or "no exception".
     public static string? TrySetParentOfDead(uint child)
     {

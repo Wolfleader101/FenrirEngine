@@ -197,6 +197,24 @@ TEST_CASE("a re-parent from a C# system is not seen inside that system and is af
     }
 }
 
+TEST_CASE("re-parenting from C# under the parent it has keeps its place among the children", "[scripting][parenting]")
+{
+    HeadlessApp headless;
+    auto scripting = Scripting::Install(headless.Get(), ConfigFor(fixture));
+    auto& entities = headless.Get().GetActiveScene().GetEntityList();
+    const Entity parent = entities.CreateEntity();
+    const Entity first = entities.CreateEntity();
+    const Entity second = entities.CreateEntity();
+    parent.AddChild(first);
+    parent.AddChild(second);
+
+    Parenting<void>(scripting, "SetParent", first.GetId(), parent.GetId());
+    (void)ScriptingProbe::ApplyChanges(scripting);
+
+    INFO("The child re-parented under the parent it had moved from first to last among its children");
+    REQUIRE(parent.GetComponent<Relationship>().firstChild == first);
+}
+
 TEST_CASE("re-parents from C# play back in the order recorded", "[scripting][parenting]")
 {
     HeadlessApp headless;
@@ -215,8 +233,12 @@ TEST_CASE("re-parents from C# play back in the order recorded", "[scripting][par
         REQUIRE(ParentOf(child) == second);
     }
     {
-        INFO("The first parent still lists the child, or the second does not list it once");
-        REQUIRE((ChildCount(first) == 0 && ChildCount(second) == 1));
+        INFO("The first parent still lists the child");
+        REQUIRE(ChildCount(first) == 0);
+    }
+    {
+        INFO("The second parent does not list the child exactly once");
+        REQUIRE(ChildCount(second) == 1);
     }
 }
 
@@ -239,8 +261,12 @@ TEST_CASE("re-parenting an entity under its own descendant from C# is refused wi
         REQUIRE_FALSE(ParentOf(top).IsValid());
     }
     {
-        INFO("The hierarchy below changed");
-        REQUIRE((ParentOf(middle) == top && ParentOf(bottom) == middle && ChildCount(bottom) == 0));
+        INFO("The middle entity left the top one");
+        REQUIRE(ParentOf(middle) == top);
+    }
+    {
+        INFO("The bottom entity left the middle one, or gained a child");
+        REQUIRE((ParentOf(bottom) == middle && ChildCount(bottom) == 0));
     }
     {
         INFO("No error named the descendant: " + Errors(headless));
@@ -326,8 +352,22 @@ TEST_CASE("a parent destroyed from C# leaves its children alive, unparented wher
         INFO("The child is at " + Text(world) + " in the world, not at its Transform's (1, 0, 0)");
         REQUIRE(Near(world, Math::Vec3(1.0F, 0.0F, 0.0F)));
     }
+}
 
-    // Re-parenting one of them lifts it out of the links the destroyed parent left: its sibling does not come along.
+TEST_CASE("a destroyed parent's child re-parented from C# leaves its siblings behind", "[scripting][parenting]")
+{
+    HeadlessApp headless;
+    auto scripting = Scripting::Install(headless.Get(), ConfigFor(fixture));
+    auto& entities = headless.Get().GetActiveScene().GetEntityList();
+    const Entity parent = entities.CreateEntity();
+    const Entity first = entities.CreateEntity();
+    const Entity second = entities.CreateEntity();
+    parent.AddChild(first);
+    parent.AddChild(second);
+    Parenting<void>(scripting, "Destroy", parent.GetId());
+    (void)ScriptingProbe::ApplyChanges(scripting);
+
+    // The destroyed parent left the two linked as siblings; re-parenting one must lift it out of those links.
     const Entity holder = entities.CreateEntity();
     Parenting<void>(scripting, "SetParent", first.GetId(), holder.GetId());
     (void)ScriptingProbe::ApplyChanges(scripting);
@@ -338,5 +378,51 @@ TEST_CASE("a parent destroyed from C# leaves its children alive, unparented wher
     {
         INFO("The new parent lists " + std::to_string(ChildCount(holder)) + " children, not the one re-parented");
         REQUIRE(ChildCount(holder) == 1);
+    }
+}
+
+TEST_CASE("an entity created from C# reads no parent until playback, and is parented at once", "[scripting][parenting]")
+{
+    HeadlessApp headless;
+    auto scripting = Scripting::Install(headless.Get(), ConfigFor(fixture));
+    auto& entities = headless.Get().GetActiveScene().GetEntityList();
+    const Entity parent = entities.CreateEntity();
+
+    const auto seen = Parenting<std::uint32_t>(scripting, "CreateUnder", parent.GetId());
+    {
+        INFO("A created entity read a parent before playback");
+        REQUIRE(seen == NullEntity);
+    }
+    (void)ScriptingProbe::ApplyChanges(scripting);
+    const std::uint32_t created = Parenting<std::uint32_t>(scripting, "Created");
+    INFO("The created entity is not under the parent after playback");
+    REQUIRE(ParentOf(entities.GetEntity(created)) == parent);
+}
+
+TEST_CASE("re-parenting from C# keeping the world transform under a parent of zero scale is refused with an error",
+          "[scripting][parenting]")
+{
+    HeadlessApp headless;
+    auto scripting = Scripting::Install(headless.Get(), ConfigFor(fixture));
+    auto& entities = headless.Get().GetActiveScene().GetEntityList();
+    const Entity flat = entities.CreateEntity();
+    flat.GetComponent<Transform>().scale = Math::Vec3(1.0F, 0.0F, 1.0F);
+    const Entity child = entities.CreateEntity();
+    child.GetComponent<Transform>().pos = Math::Vec3(1.0F, 2.0F, 3.0F);
+
+    Parenting<void>(scripting, "SetParent", child.GetId(), flat.GetId());
+    (void)ScriptingProbe::ApplyChanges(scripting);
+
+    {
+        INFO("The child was parented where no Transform keeps its place");
+        REQUIRE_FALSE(ParentOf(child).IsValid());
+    }
+    {
+        INFO("The child's Transform changed");
+        REQUIRE(Near(child.GetComponent<Transform>().pos, Math::Vec3(1.0F, 2.0F, 3.0F)));
+    }
+    {
+        INFO("No error named the zero scale: " + Errors(headless));
+        REQUIRE(headless.Logger().Contains(LogLevel::Error, "zero component"));
     }
 }

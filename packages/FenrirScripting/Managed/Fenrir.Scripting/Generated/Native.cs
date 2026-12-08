@@ -81,7 +81,8 @@ internal static unsafe partial class Native
     /// </summary>
     /// <remarks>
     /// A parent the active scene does not hold (another scene's entity, or one not alive) is refused with a logged
-    /// error, recording nothing; so, at playback, is a parent that is the entity itself or one of its descendants.
+    /// error, recording nothing; so, at playback, is a parent that is the entity itself or one of its descendants, or,
+    /// keeping the world transform, one whose world scale has a zero component.
     /// </remarks>
     /// <returns>
     /// None when recorded or refused for its parent, EntityNotAlive when the entity is not alive, or NotActive when

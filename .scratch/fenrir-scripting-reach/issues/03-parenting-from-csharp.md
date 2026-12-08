@@ -7,12 +7,12 @@ Spec: [C# reach: parenting, scenes, the app, C# resources and mesh positions](..
 **Blocked by:** None (can start immediately)
 **Touches:** `packages/FenrirScripting/src/`, `packages/FenrirScripting/api/`, `packages/FenrirScripting/Managed/Fenrir.Scripting/`, `packages/FenrirScripting/Tests/`, `examples/ScriptingDemo/`
 
-**Status:** ready-for-agent
+**Status:** resolved
 
 Stacked on 02.
 
-- [ ] Tests through the script fixture: the world transform kept by default; the local transform kept on request; unparenting keeps the world transform; the change not visible inside the system that made it and visible after.
-- [ ] Tests: re-parenting under a descendant and under another scene's entity are refused with an error; a spawned model's entity re-parents.
-- [ ] A test pins what happens to a destroyed parent's children, matching C++.
-- [ ] ScriptingDemo shows the parented entity following the box (a hand check), and its smoke run passes.
-- [ ] The API description and generated bindings are current.
+- [x] Tests through the script fixture: the world transform kept by default; the local transform kept on request; unparenting keeps the world transform; the change not visible inside the system that made it and visible after.
+- [x] Tests: re-parenting under a descendant and under another scene's entity are refused with an error; a spawned model's entity re-parents.
+- [x] A test pins what happens to a destroyed parent's children, matching C++.
+- [x] ScriptingDemo shows the parented entity following the box (a hand check), and its smoke run passes.
+- [x] The API description and generated bindings are current.

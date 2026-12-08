@@ -219,7 +219,7 @@
       "namespace": "Fenrir::ScriptingNatives",
       "source": "../src/Bindings.cpp",
       "state": "Fenrir::Detail::EngineContext",
-      "doc": "Records re-parenting the entity under `parent`, or unparenting it when `parent` is no entity, for playback with the other structural changes, in the order recorded. It keeps the entity's world transform at playback, or with `keepWorldTransform` false its Transform, relative to the new parent.\n\nA parent the active scene does not hold (another scene's entity, or one not alive) is refused with a logged error, recording nothing; so, at playback, is a parent that is the entity itself or one of its descendants.",
+      "doc": "Records re-parenting the entity under `parent`, or unparenting it when `parent` is no entity, for playback with the other structural changes, in the order recorded. It keeps the entity's world transform at playback, or with `keepWorldTransform` false its Transform, relative to the new parent.\n\nA parent the active scene does not hold (another scene's entity, or one not alive) is refused with a logged error, recording nothing; so, at playback, is a parent that is the entity itself or one of its descendants, or, keeping the world transform, one whose world scale has a zero component.",
       "notRunning": "Fenrir::ChangeError::NotActive",
       "returns": {
         "type": "Fenrir::ChangeError",

@@ -138,7 +138,8 @@ public readonly partial struct Entity : IEquatable<Entity>
     /// or with <paramref name="keepWorldTransform"/> false its <see cref="Transform"/>, now relative to the new parent.
     /// <para>
     /// A parent in another scene, or not alive, is refused with an error in the log; so, when the change lands, is the
-    /// entity itself or one of its descendants. A refused re-parent changes nothing.
+    /// entity itself or one of its descendants, and, keeping the world transform, a parent whose world scale has a zero
+    /// component. A refused re-parent changes nothing.
     /// </para>
     /// </summary>
     /// <exception cref="InvalidOperationException">The entity is not alive in the active scene.</exception>
