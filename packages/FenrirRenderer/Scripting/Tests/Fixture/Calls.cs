@@ -60,6 +60,15 @@ public static class RendererCalls
     // Spawns the model a test loaded, by its handle: a skinned one gets its SkinnedMeshes and skeletons.
     public static uint SpawnHandle(uint index, uint generation) =>
         Renderer.SpawnModel(new AssetHandle<Model>(index, generation)).Value;
+
+    // Spawns the model at the top of the scene and, in the same call, re-parents its root under `holder`: the re-parent
+    // plays back after the spawn that made the root. Returns the root.
+    public static uint SpawnUnder(uint index, uint generation, uint holder)
+    {
+        Entity root = Renderer.SpawnModel(new AssetHandle<Model>(index, generation));
+        root.Parent = new Entity(holder);
+        return root.Value;
+    }
 }
 
 // The scene resources as C# writes them: in place when the active scene has one, else by inserting one.

@@ -64,6 +64,34 @@ internal static unsafe partial class Native
     public static partial bool EntitySetWorldTransform(in Entity entity, in Transform world);
 
     /// <summary>
+    /// The entity's parent, read at once (so a re-parent this system recorded is not seen until it returns).
+    /// </summary>
+    /// <param name="parent">
+    /// The parent, owned by the active scene's list; no entity (C#'s Entity.None) when the entity has none, or when its
+    /// parent was destroyed, since C++ destroys a parent without its children and leaves them a link to it.
+    /// </param>
+    /// <returns>False when the entity is not alive.</returns>
+    [NativeFunction]
+    public static partial bool EntityParent(in Entity entity, out Entity parent);
+
+    /// <summary>
+    /// Records re-parenting the entity under `parent`, or unparenting it when `parent` is no entity, for playback with
+    /// the other structural changes, in the order recorded. It keeps the entity's world transform at playback, or with
+    /// `keepWorldTransform` false its Transform, relative to the new parent.
+    /// </summary>
+    /// <remarks>
+    /// A parent the active scene does not hold (another scene's entity, or one not alive) is refused with a logged
+    /// error, recording nothing; so, at playback, is a parent that is the entity itself or one of its descendants, or,
+    /// keeping the world transform, one whose world scale has a zero component.
+    /// </remarks>
+    /// <returns>
+    /// None when recorded or refused for its parent, EntityNotAlive when the entity is not alive, or NotActive when
+    /// scripting is not running.
+    /// </returns>
+    [NativeFunction]
+    public static partial ChangeError EntitySetParent(in Entity entity, in Entity parent, bool keepWorldTransform);
+
+    /// <summary>
     /// The id of the native component registered under `name` for the C# type `typeName` (its full name). An id is good
     /// only for the registry generation it was looked up in: a new Scripting has a new registry.
     /// </summary>

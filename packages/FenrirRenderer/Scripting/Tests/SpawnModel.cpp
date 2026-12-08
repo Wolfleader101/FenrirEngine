@@ -4,12 +4,14 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <cmath>
 #include <cstdint>
 #include <functional>
 #include <string>
 #include <vector>
 
 #include "FenrirECS/DefaultComponents.hpp"
+#include "FenrirECS/WorldTransform.hpp"
 #include "FenrirRenderer/Components.hpp"
 #include "FenrirRenderer/SpawnModel.hpp"
 #include "FenrirSkeleton/SkeletonPose.hpp"
@@ -166,4 +168,37 @@ TEST_CASE(
     }
     CHECK(skinned >= 1);
     CHECK(ready == 1);
+}
+
+TEST_CASE("a root SpawnModel made from C# is re-parented in the same call, keeping its world transform and its tree",
+          "[renderer][scripting][parenting]")
+{
+    RendererScriptingApp test;
+    Entity holder = test.Entities().CreateEntity();
+    holder.GetComponent<Transform>().pos = Math::Vec3(3.0f, 0.0f, 0.0f);
+    const auto model = test.Store().Load<Model>("two_parts.gltf", AssetOwner::App()).handle;
+    // Where a root of this model sits when nothing parents it: C++'s SpawnModel at the top of the scene.
+    const Math::Vec3 alone = SpawnModel(test.Get(), test.Get().GetActiveScene(), model).GetComponent<Transform>().pos;
+
+    const auto rootId =
+        test.Call<std::uint32_t>(RendererCallsType, "SpawnUnder", model.index, model.generation, holder.GetId());
+    test.ApplyChanges();
+
+    REQUIRE(test.Entities().HasEntity(rootId));
+    const Entity root = test.Entities().GetEntity(rootId);
+    {
+        INFO("The spawned root is not under the holder after playback");
+        REQUIRE(root.GetComponent<Relationship>().parent == holder);
+    }
+    {
+        INFO("The root moved in the world: it should stay where an unparented root sits");
+        const Math::Vec3 world = GetWorldTransform(root).pos;
+        REQUIRE((std::abs(world.x - alone.x) < 1e-4f && std::abs(world.y - alone.y) < 1e-4f &&
+                 std::abs(world.z - alone.z) < 1e-4f));
+    }
+    {
+        INFO("The root's tree did not come with it: its one child should be Body");
+        REQUIRE(DescribeTree(root).children.size() == 1);
+        REQUIRE(DescribeTree(root).children[0].name == "Body");
+    }
 }

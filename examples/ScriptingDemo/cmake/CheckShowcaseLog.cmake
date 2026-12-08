@@ -27,6 +27,8 @@ set(expected
     "ScriptingDemo: the Razor panel is in Showcase's demo slot"
     # Controls.cs: ] speeds the spin up through the dial the panel shows (the line starts with "]:", left out here).
     "the spin's speed is x1\\.50\\."
+    # Riding.cs: a model spawned from C# and parented under Box 2, its Parent read back once the change landed.
+    "The Rider follows Box 2: C# parented it under the box, keeping where it was\\."
     # Culling.cs: the renderer's GPU culling switched off from C#, and what the cull passes drew read from C#.
     "G: GPU culling off; [0-9]+ of [0-9]+ instances drawn\\."
 )

@@ -155,7 +155,7 @@ tether.Target = created;              // fine: a created entity is alive at once
   an entity as `in Entity` (a `const Fenrir::Entity*`) and resolves it in the active scene by the guard's owner rule
   (`NativeGuard::ValueOf`): one owned by the active scene's list, or by none (a test naming an entity by id; a zeroed
   field), is looked up by value, and one another scene's list owns is not alive here. Scripts never see the owner:
-  `Entity` shows `Value`, `IsValid`, `WorldTransform`, `None` and its methods.
+  `Entity` shows `Value`, `IsValid`, `Parent`, `WorldTransform`, `None` and its methods.
 - **`default(Entity)` is not `None`.** `new Entity()` is `None`, as C++'s default `Entity` is, but a zeroed entity names
   entity 0 with no scene, so a component made with `default` names entity 0 in each `Entity` field. C++'s `IsValid` is
   false for it; it does not crash, but write `Entity.None` where you mean "no entity".
@@ -178,6 +178,19 @@ e.SetWorldTransform(world);                      // sets the local Transform so 
 ```
 
 Both throw `InvalidOperationException` if the entity is not alive or has no `Transform`.
+
+`Relationship` stays read-only; an entity is re-parented through itself. `Parent` reads its parent now (`Entity.None` for
+none, and for a destroyed parent's children, which C++ leaves alive where their own `Transform`s put them). Setting it is
+a structural change (below), recorded and played back when the system returns:
+
+```csharp
+child.Parent = cage;                                 // under cage, staying where it is in the world
+child.SetParent(hand, keepWorldTransform: false);    // under hand, keeping its Transform, now relative to hand
+child.Parent = Entity.None;                          // at the top of the scene, staying where it is in the world
+```
+
+A parent in another scene or not alive is refused with an error in the log, and so, at playback, is the entity itself or
+one of its descendants; a refused re-parent changes nothing. Setting it on an entity that is not alive throws.
 
 ### Adding your own
 
@@ -415,6 +428,8 @@ is *now*, so a component added a line ago is not there yet, and an entity just d
 - **From C++.** Playback and discarding belong to the runner, and the tests reach them through `ScriptingProbe`. A native
   function C# calls records its own structural changes in the same buffer, through its call context (see "The change
   buffer from a native function"). Native code that changes the ECS directly is not buffered.
+- **Parenting too.** `Entity.Parent` and `SetParent` are recorded and played back in the same order as everything else,
+  so a re-parent after `Renderer.SpawnModel` lands after the spawn.
 - **Resources too.** `Resources.Insert` and `Resources.Remove` (see "Native resources") are recorded and played back in
   the same order as everything else.
 

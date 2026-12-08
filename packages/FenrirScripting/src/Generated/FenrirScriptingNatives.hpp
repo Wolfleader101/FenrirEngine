@@ -26,6 +26,8 @@ namespace Fenrir::ScriptingNatives
     bool EntityIsValid(const Fenrir::CallContext&, Fenrir::Detail::EngineContext&, const Fenrir::Entity* entity);
     bool EntityWorldTransform(const Fenrir::CallContext&, Fenrir::Detail::EngineContext&, const Fenrir::Entity* entity, Fenrir::Transform* world);
     bool EntitySetWorldTransform(const Fenrir::CallContext&, Fenrir::Detail::EngineContext&, const Fenrir::Entity* entity, const Fenrir::Transform* world);
+    bool EntityParent(const Fenrir::CallContext&, Fenrir::Detail::EngineContext&, const Fenrir::Entity* entity, Fenrir::Entity* parent);
+    Fenrir::ChangeError EntitySetParent(const Fenrir::CallContext&, Fenrir::Detail::EngineContext&, const Fenrir::Entity* entity, const Fenrir::Entity* parent, bool keepWorldTransform);
     std::int32_t ComponentIdOf(const Fenrir::CallContext&, Fenrir::Detail::EngineContext&, std::string_view name, std::string_view typeName);
     bool RegisterScriptComponent(const Fenrir::CallContext&, Fenrir::Detail::EngineContext&, std::string_view name, std::int32_t size, std::int32_t alignment);
     std::uint32_t RegistryGeneration(const Fenrir::CallContext&, Fenrir::Detail::EngineContext&);

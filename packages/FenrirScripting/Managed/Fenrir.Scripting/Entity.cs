@@ -3,7 +3,8 @@ namespace Fenrir.Scripting;
 // The hand-written half of Entity: what a description cannot say about the mirror of C++ Fenrir::Entity. The generated
 // half (Generated/Entity.cs, from FenrirECS.api.json) holds its two fields, `value` and `owner`, the constructor that
 // makes None, and the methods the natives in src/Bindings.cpp marked `@facade Entity.<Method>` give it (TryCreate,
-// TryGetWorldTransform, TrySetWorldTransform); this half wraps those that throw instead of returning false.
+// TryGetParent, TryGetWorldTransform, TrySetWorldTransform); this half wraps those that throw instead of returning false,
+// and records a re-parent through the EntitySetParent native.
 
 /// <remarks>
 /// An entity, as the engine holds one: its full EnTT value (version bits included, so a stale handle to a destroyed
@@ -113,6 +114,37 @@ public readonly partial struct Entity : IEquatable<Entity>
         if (!TrySetWorldTransform(world))
             throw NoTransform();
     }
+
+    /// <summary>
+    /// This entity's parent, or <see cref="None"/> when it has none. Reading it reads the hierarchy now, so a re-parent
+    /// this system recorded is not seen until the system returns. A destroyed parent's children read
+    /// <see cref="None"/>: destroying a parent leaves its children alive, where their own <see cref="Transform"/>s put
+    /// them.
+    /// <para>
+    /// Setting it is <see cref="SetParent"/> keeping the world transform: the entity stays where it is in the world, and
+    /// <see cref="None"/> unparents it.
+    /// </para>
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The entity is not alive in the active scene.</exception>
+    public Entity Parent
+    {
+        get => TryGetParent(out Entity parent) ? parent : throw new InvalidOperationException($"{this} is not alive in the active scene.");
+        set => SetParent(value);
+    }
+
+    /// <summary>
+    /// Puts this entity under <paramref name="parent"/>, or at the top of the scene for <see cref="None"/>, when the
+    /// system returns, in order with its other structural changes. It keeps the entity's world transform as it is then,
+    /// or with <paramref name="keepWorldTransform"/> false its <see cref="Transform"/>, now relative to the new parent.
+    /// <para>
+    /// A parent in another scene, or not alive, is refused with an error in the log; so, when the change lands, is the
+    /// entity itself or one of its descendants, and, keeping the world transform, a parent whose world scale has a zero
+    /// component. A refused re-parent changes nothing.
+    /// </para>
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The entity is not alive in the active scene.</exception>
+    public unsafe void SetParent(Entity parent, bool keepWorldTransform = true) =>
+        Check(Native.EntitySetParent(in this, in parent, keepWorldTransform), "re-parent");
 
     private InvalidOperationException NoTransform() =>
         new(IsValid ? $"{this} has no Transform." : $"{this} is not alive in the active scene.");

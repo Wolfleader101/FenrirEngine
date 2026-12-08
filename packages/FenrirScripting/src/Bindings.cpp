@@ -19,6 +19,93 @@
 #include <string_view>
 #include <utility>
 
+// Re-parenting, as a recorded change plays it back: what Entity.Parent and Entity.SetParent ask for.
+namespace Fenrir::Detail
+{
+    namespace
+    {
+        // Lifts `child` out of its parent's children. A destroyed parent leaves its children linked to it and to each
+        // other (EntityList::DestroyEntity destroys only the one entity), so with no live parent the child is unlinked
+        // from its siblings by hand, or they would follow it to its new parent.
+        void Detach(const Entity& child)
+        {
+            Relationship& links = child.GetComponent<Relationship>();
+            if (links.parent.IsValid())
+            {
+                links.parent.RemoveChild(child);
+                return;
+            }
+            if (links.prevSibling.IsValid())
+            {
+                links.prevSibling.GetComponent<Relationship>().nextSibling = links.nextSibling;
+            }
+            if (links.nextSibling.IsValid())
+            {
+                links.nextSibling.GetComponent<Relationship>().prevSibling = links.prevSibling;
+            }
+            links.parent = Entity();
+            links.nextSibling = Entity();
+            links.prevSibling = Entity();
+        }
+
+        // Whether `entity` is `ancestor` or below it.
+        bool IsWithin(Entity entity, const Entity& ancestor)
+        {
+            for (; entity.IsValid(); entity = entity.GetComponent<Relationship>().parent)
+            {
+                if (entity == ancestor)
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // Puts `child` under `parent` (unparents it when `parent` is no entity), keeping its world transform or its
+        // Transform. Under the child itself or one of its descendants, or keeping the world transform under a parent
+        // whose world scale has a zero component, it is refused with an error, changing nothing.
+        void Reparent(App& app, const Entity& child, const Entity& parent, bool keepWorldTransform)
+        {
+            // Under the parent it has already, nothing changes: re-adding it would only move it to the end of the
+            // children.
+            if (parent.IsValid() && child.GetComponent<Relationship>().parent == parent)
+            {
+                return;
+            }
+            if (parent.IsValid() && IsWithin(parent, child))
+            {
+                app.Logger()->Error(
+                    "Scripting: cannot parent entity {} under entity {}: that is the entity itself or its "
+                    "own descendant.",
+                    child.GetId(), parent.GetId());
+                return;
+            }
+            if (keepWorldTransform && parent.IsValid())
+            {
+                const Math::Vec3 scale = GetWorldTransform(parent).scale;
+                if (scale.x == 0.0f || scale.y == 0.0f || scale.z == 0.0f)
+                {
+                    app.Logger()->Error(
+                        "Scripting: cannot parent entity {} under entity {} keeping its world transform: "
+                        "the parent's world scale has a zero component, so no Transform puts it there.",
+                        child.GetId(), parent.GetId());
+                    return;
+                }
+            }
+            const Transform world = GetWorldTransform(child);
+            Detach(child);
+            if (parent.IsValid())
+            {
+                parent.AddChild(child);
+            }
+            if (keepWorldTransform)
+            {
+                SetWorldTransform(child, world);
+            }
+        }
+    } // namespace
+} // namespace Fenrir::Detail
+
 // The engine side of the built-in extension's native functions, the contract's Native class: plain functions over C
 // types, called with the call context of the running Scripting. The declaration is the contract (ADR-0045): an `in` or
 // `out` pointer is never null, and a native's single output is zeroed by its registration, so no native checks or
@@ -147,6 +234,72 @@ namespace Fenrir::ScriptingNatives
         }
         SetWorldTransform(alive, *world);
         return true;
+    }
+
+    /**
+     * @brief The entity's parent, read at once (so a re-parent this system recorded is not seen until it returns).
+     * @param[out] parent The parent, owned by the active scene's list; no entity (C#'s Entity.None) when the entity has
+     * none, or when its parent was destroyed, since C++ destroys a parent without its children and leaves them a link
+     * to it.
+     * @return False when the entity is not alive.
+     * @facade Entity.TryGetParent
+     */
+    bool EntityParent(const CallContext& context, Detail::EngineContext&, const Entity* entity, Entity* parent)
+    {
+        EntityList& entities = context.Entities();
+        const std::uint32_t value = NativeGuard::ValueOf(*entity, entities);
+        if (!entities.HasEntity(value))
+        {
+            return false;
+        }
+        // An entity created in this system has no Relationship until playback, and no parent.
+        const Entity alive = entities.GetEntity(value);
+        const Entity linked = alive.HasComponent<Relationship>() ? alive.GetComponent<Relationship>().parent : Entity();
+        *parent = linked.IsValid() ? linked : Entity();
+        return true;
+    }
+
+    /**
+     * @brief Records re-parenting the entity under `parent`, or unparenting it when `parent` is no entity, for
+     * playback with the other structural changes, in the order recorded. It keeps the entity's world transform at
+     * playback, or with `keepWorldTransform` false its Transform, relative to the new parent.
+     *
+     * A parent the active scene does not hold (another scene's entity, or one not alive) is refused with a logged
+     * error, recording nothing; so, at playback, is a parent that is the entity itself or one of its descendants, or,
+     * keeping the world transform, one whose world scale has a zero component.
+     * @return None when recorded or refused for its parent, EntityNotAlive when the entity is not alive, or NotActive
+     * when scripting is not running.
+     * @notrunning Fenrir::ChangeError::NotActive
+     */
+    ChangeError EntitySetParent(const CallContext& context, Detail::EngineContext& engine, const Entity* entity,
+                                const Entity* parent, bool keepWorldTransform)
+    {
+        EntityList& entities = context.Entities();
+        const std::uint32_t child = NativeGuard::ValueOf(*entity, entities);
+        if (!entities.HasEntity(child))
+        {
+            return ChangeError::EntityNotAlive;
+        }
+        const bool unparent = parent->GetId() == Entity::Null;
+        const std::uint32_t under = NativeGuard::ValueOf(*parent, entities);
+        if (!unparent && !entities.HasEntity(under))
+        {
+            context.GetApp().Logger()->Error(
+                "Scripting: cannot parent entity {} under entity {}: {}.", child, parent->GetId(),
+                under == Entity::Null ? "it belongs to another scene" : "it is not alive in the active scene");
+            return ChangeError::None;
+        }
+        engine.changes->RecordNative([child, under, unparent, keepWorldTransform](App& app) {
+            EntityList& live = app.GetActiveScene().GetEntityList();
+            if (!live.HasEntity(child) || (!unparent && !live.HasEntity(under)))
+            {
+                return false;
+            }
+            Detail::Reparent(app, live.GetEntity(child), unparent ? Entity() : live.GetEntity(under),
+                             keepWorldTransform);
+            return true;
+        });
+        return ChangeError::None;
     }
 
     /**
