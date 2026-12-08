@@ -150,7 +150,7 @@ namespace PhysicsDemo
         class CharacterScene
         {
           public:
-            explicit CharacterScene(Fenrir::Physics& physics) : m_physics(&physics)
+            explicit CharacterScene(std::optional<Fenrir::Physics>& physics) : m_physics(&physics)
             {
             }
 
@@ -158,7 +158,7 @@ namespace PhysicsDemo
             {
                 // A new entry starts the scene afresh. The reader keeps its place, so nothing older is read again, and
                 // the collision mesh M uses is kept.
-                Fenrir::Physics* physics = m_physics;
+                std::optional<Fenrir::Physics>* physics = m_physics;
                 const auto contacts = m_contacts;
                 const Fenrir::CollisionMesh meshCollider = m_meshCollider;
                 *this = CharacterScene(*physics);
@@ -1132,7 +1132,7 @@ namespace PhysicsDemo
                     static constexpr std::array<std::uint32_t, 36> triangles = {0, 2, 1, 1, 2, 3, 4, 5, 6, 5, 7, 6,
                                                                                 0, 1, 4, 1, 5, 4, 2, 6, 3, 3, 6, 7,
                                                                                 0, 4, 2, 2, 4, 6, 1, 3, 5, 3, 7, 5};
-                    m_meshCollider = m_physics->CreateCollisionMesh(corners, triangles);
+                    m_meshCollider = m_physics->value().CreateCollisionMesh(corners, triangles);
                 }
 
                 // Its look: a child with no collider, so not part of it (ADR-0014: no compound characters).
@@ -1164,7 +1164,7 @@ namespace PhysicsDemo
             static constexpr float stairsFootX = -11.0f;
             static constexpr float stairsZ = -6.0f;
 
-            Fenrir::Physics* m_physics;
+            std::optional<Fenrir::Physics>* m_physics;
             // Made once, for every entry: see MakeCharacter.
             Fenrir::CollisionMesh m_meshCollider;
             bool m_mesh = false;
@@ -1204,7 +1204,7 @@ namespace PhysicsDemo
         };
     } // namespace
 
-    FenrirDemo::DemoScene Character(Fenrir::App& app, Fenrir::Physics& physics)
+    FenrirDemo::DemoScene Character(Fenrir::App& app, std::optional<Fenrir::Physics>& physics)
     {
         auto character = std::make_shared<CharacterScene>(physics);
         app.AddSequentialSystem(Fenrir::SchedulePriority::Tick,

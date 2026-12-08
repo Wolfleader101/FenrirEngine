@@ -507,8 +507,9 @@ namespace Fenrir::Detail
                 return false;
             }
 
-            // The skin.skeleton node when it is no bone and above every root bone, else the nearest non-bone
-            // ancestor of all of them. skin.skeleton names the owner only; it never enters the skinning maths.
+            // The import options' skeleton root, else the skin.skeleton node, when it is no bone and above every root
+            // bone; else the nearest non-bone ancestor of all of them. skin.skeleton names the owner only; it never
+            // enters the skinning maths.
             void FindOwner(Group& group)
             {
                 std::vector<std::uint32_t> roots;
@@ -524,6 +525,19 @@ namespace Fenrir::Detail
                     return std::all_of(roots.begin(), roots.end(),
                                        [&](std::uint32_t root) { return IsAbove(node, root); });
                 };
+                if (const std::int32_t named = m_model.skeletonRoot; named >= 0)
+                {
+                    if (!IsBone(named) && aboveAll(named))
+                    {
+                        group.owner = named;
+                        return;
+                    }
+                    m_model.warnings.push_back(std::format(
+                        "the import options name node '{}' as the skeleton root, but it is {} skeleton '{}'; its owner "
+                        "is found as without it",
+                        NodeName(static_cast<std::uint32_t>(named)), IsBone(named) ? "a bone of" : "not above",
+                        SkeletonName(group)));
+                }
                 for (const std::size_t s : group.skins)
                 {
                     const std::int32_t named = m_model.skins[s].skeletonNode;

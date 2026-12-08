@@ -42,17 +42,26 @@ private-members = ["MyPackage::Hit", "Other::Entity"]
 
 A bound type may be a class template's specialisation, named by an alias (`"Math::Quat"`) or with its arguments (`"MyPackage::Handle<MyPackage::Mesh>"`); the tool instantiates one the headers never do to read its layout.
 
+A bound type's components are recorded in storage order unless a `[components]` table names another: each entry maps a selected bound type to its component names in the order its components visit and files write them, every component once. Each keeps its own offset, so the layout does not change, nor does any binding. glm stores a quaternion `w` first; files, glTF and C#'s `Quaternion` write it `x` first:
+
+```toml
+[components]
+"Math::Quat" = ["x", "y", "z", "w"]
+```
+
+A type `[types]` does not select as a `bound-type`, or an order that is not a list of names, fails the tool, as does a bound type with no components.
+
 A `[registration]` table is accepted and left alone: it configures `tools/generate-type-registry`, which reads it. Any other key fails the tool.
 
 ### Type registrations
 
 A package whose types files read and write (ADR-0074) also gives its selection a `[registration]` table, and `tools/generate-type-registry` writes from the package's description a committed header and source that register those types with FenrirTypes' type registry and specialise `Describe<T>` for each: `header`, `source`, `function` and `includes` say where they go, what the registration function is called and which headers declare the types. The fixture's `tests/Fixture/Fixture.api.toml` has one. `tools/generate-type-registry/README.md` says what the tool writes and how a package joins its `fenrir-generate-type-registry` target.
 
-Types a selected type's fields use (nested structs, tagged unions, enums) are described too, without being listed. A type the fields use that is neither plain data nor a selected bound type fails the tool. A nested struct may hold strings, lists, optionals and paths only when nothing but data assets and settings types reach it (`SCHEMA.md`, "Owning kinds"). The selection says nothing binding-specific: names, namespaces and type mappings for a language belong to its binding.
+Types a selected type's fields use (nested structs, tagged unions, enums) are described too, without being listed. A type the fields use that is neither plain data nor a selected bound type fails the tool. A nested struct may hold strings, lists, optionals and paths only when nothing but data assets and settings types reach it (`SCHEMA.md`, "Owning kinds"), and no struct a data asset reaches may hold an entity. The selection says nothing binding-specific: names, namespaces and type mappings for a language belong to its binding.
 
 ## The description
 
-`<Package>.api.json` beside the selection, in the schema `SCHEMA.md` documents. It is written only when its content changes. What a file or an inspector needs beyond a type's layout is written in its header as doc commands, each on a line of its own in the doc comment: `@version N`, `@formerly Old::Name`, `@transient` and `@editor-only` on a type, and `@formerly oldName`, `@range min max`, `@step s`, `@display text`, `@group text`, `@readonly`, `@hidden`, `@multiline`, `@units text` and `@transient` (left out of the description) on a field (`SCHEMA.md`, "Type and field doc commands"). The fixture's `tests/Fixture/Fixture.api.json` is an example of every part.
+`<Package>.api.json` beside the selection, in the schema `SCHEMA.md` documents. It is written only when its content changes. What a file or an inspector needs beyond a type's layout is written in its header as doc commands, each on a line of its own in the doc comment: `@version N`, `@formerly Old::Name`, `@transient` and `@editor-only` on a type, and `@formerly oldName`, `@range min max`, `@step s`, `@display text`, `@group text`, `@readonly`, `@hidden`, `@multiline`, `@units text` and `@transient` (left out of a data asset or settings type, and recorded as `transient` elsewhere) on a field (`SCHEMA.md`, "Type and field doc commands"). The fixture's `tests/Fixture/Fixture.api.json` is an example of every part.
 
 ## Running
 
@@ -82,6 +91,9 @@ Everything the tool cannot describe fails it, naming the type and member, and ev
 | `@version takes a whole number from 1: ...`, `@range takes two numbers, ...`, `@<command> is written twice; ...` | A malformed doc command, or a second of one given once. |
 | `has no default member initialiser` | A number, enum, pointer or array of them with no initialiser. |
 | `cannot tell which component of <T> each argument sets: ...` | A bound type's constructor whose parameters are not named after its components. |
+| `[components] names '<name>', which is not one of its components (...)`, `[components] names '<name>' twice`, `[components] leaves out its component '<name>'` | A bound type's `[components]` order that does not name each of its components once. |
+| `[components] names an order, but it holds something other than scalars, so it has no components` | A `[components]` order for a bound type that has no `components`. |
+| `[components] names <T>, which [types] does not select`, `[components] names <T>, which [types] selects as <a role>, not a bound type`, `[components] gives <T> '...'; an order is a list of its component names` | A `[components]` entry for a type that is not a selected bound type, or whose order is not a list of names. |
 | `a private data member outside the tagged-union shape (one enum tag followed by one anonymous union); ...` | A private (or protected) member of a class that is not a tagged union, unless `private-members` names it. |
 | `'private-members' names <T>, which [types] does not select and no selected type holds` | A `private-members` entry that is neither a selected type nor a nested type a selected type holds. |
 | `an anonymous struct or union outside the tagged-union shape (...)` | The same, for an anonymous member. |
@@ -92,6 +104,7 @@ Everything the tool cannot describe fails it, naming the type and member, and ev
 | `not trivially copyable: it declares its own copy, move, assignment or destructor, which <a role> may not (...)` | A user-declared copy or move constructor or assignment, or destructor, in any role but `data-asset` and `settings`. |
 | `a string, which <a role> cannot hold: the owning kinds (string, list, optional and path) are for data assets and settings types` (and `a list`, `an optional`, `a path`) | An owning kind in a component, event, resource or shared struct, or in a nested struct one of them reaches. |
 | `holds a <kind> (<T>::<member>), which <a role> cannot reach, but is reached from <a role> through ... and from <a role> through ...` | A struct holding an owning kind that both a fixed-layout role and a data asset or settings type reach. |
+| `an entity, which the data asset <T> reaches (<path>) and cannot hold: a data asset is not in a scene` | An entity a data asset reaches, in a field of its own or through a nested struct, a list, optional or array element, a tagged union's kind, a base or a component it holds by value (ADR-0075). |
 | `its type '<T>' is not a kind the description records` | A member of a type the kinds cannot express (`long double`, `wchar_t`, ...). |
 | `a bit-field: a shared type's fields are whole bytes` | A bit-field. |
 | `an array of arrays, which the kinds cannot express`, `an array of strings, ...: hold a list` | A multi-dimensional array, or an array of an owning kind. |

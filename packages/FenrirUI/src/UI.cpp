@@ -9,7 +9,9 @@
 #include "FenrirApp/App.hpp"
 #include "FenrirAssets/AssetStore.hpp"
 #include "FenrirText/FontLibrary.hpp"
+#include "FenrirTypes/TypeRegistry.hpp"
 #include "FenrirUI/Controls.hpp"
+#include "FenrirUI/Generated/FenrirUITypes.hpp"
 #include "FenrirUI/WindowCursor.hpp"
 #include "FenrirWindow/Window.hpp"
 
@@ -335,6 +337,9 @@ namespace Fenrir
 
     UI UI::Install(App& app, UIConfig config)
     {
+        // Its types first (ADR-0074), before any resource or system: a second Install registers nothing again.
+        Generated::RegisterFenrirUITypes(app.GetResource<TypeRegistry>());
+
         if (app.TryGetResource<UIRoots>() != nullptr)
         {
             app.Logger()->Error("FenrirUI: the app already has a UI installed");

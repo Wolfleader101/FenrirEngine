@@ -8,18 +8,26 @@ fenrir_add_catch2()
 add_executable(FenrirUITests PublicHeaders.cpp Layout.cpp Tree.cpp Painting.cpp Filters.cpp BackgroundPosition.cpp CurrentColour.cpp PaintStage.cpp BuildStage.cpp StylesheetParser.cpp Cascade.cpp
                              Input.cpp Focus.cpp Listeners.cpp Motion.cpp Text.cpp Controls.cpp DefaultStylesheet.cpp
                              TextEntry.cpp Gamepad.cpp Markup.cpp StyleFiles.cpp ScopedStylesheets.cpp WorldRoots.cpp
-                             WindowCursor.cpp
+                             WindowCursor.cpp Settings.cpp ProjectFile.cpp
                              UITestApp.hpp
                              fixtures/YogaFixtures.inc)
 target_link_libraries(FenrirUITests PRIVATE FenrirUI FenrirUITestSupport FenrirAssets FenrirApp FenrirWindow FenrirRenderer Catch2::Catch2WithMain)
 # Text.cpp registers a family from HarfBuzz's test fonts, where FenrirText's submodule keeps them.
 target_compile_definitions(FenrirUITests
-                           PRIVATE FENRIR_TEXT_HARFBUZZ_TEST="${CMAKE_CURRENT_SOURCE_DIR}/../../FenrirText/libs/harfbuzz/test")
+                           PRIVATE FENRIR_TEXT_HARFBUZZ_TEST="${CMAKE_CURRENT_SOURCE_DIR}/../../FenrirText/libs/harfbuzz/test"
+                                   FENRIR_UI_PROJECT_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/ui.project.json5")
 if(MSVC)
     # The fixtures' table is one long initializer.
     target_compile_options(FenrirUITests PRIVATE /bigobj)
 endif()
 add_test(NAME FenrirUI COMMAND FenrirUITests)
+
+# Its registration against its description: each described type, default-constructed through its registered
+# description, holds the defaults api/FenrirUI.api.json records (tools/generate-type-registry writes the test).
+target_sources(FenrirUITests PRIVATE Generated/FenrirUITypesDefaultsTests.cpp)
+target_link_libraries(FenrirUITests PRIVATE FenrirTypesTesting)
+# Settings.cpp reads a UISettings from a tree through FenrirSerialisation's bridge.
+target_link_libraries(FenrirUITests PRIVATE FenrirSerialisation)
 
 # Image roots on the renderer's null backend (seam 4), read back through the renderer tests' RendererProbe and
 # RendererTestApp, as FenrirPainterTests reads its pipelines.

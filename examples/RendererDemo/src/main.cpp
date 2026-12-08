@@ -7,7 +7,7 @@
 #include "FenrirPainter/Painting.hpp"
 #include "RendererScenes.hpp"
 
-int main()
+int main(int argc, char** argv)
 {
     Fenrir::App app(std::make_unique<Fenrir::ConsoleLogger>());
 
@@ -22,9 +22,8 @@ int main()
     config.scenes.push_back(RendererDemo::MeshesAndMaterialsCSharp());
     config.scenes.push_back(RendererDemo::DebugDrawingCSharp());
 #endif
-    // Every scene's edges are smoothed by 4x MSAA, resolved in each view's Output pass.
-    config.msaa = 4;
-
+    // `--project <path>` and `--set Type.field=value` over the FENRIR_DEMO_* switches (examples/DemoScaffold/README.md).
+    config.run = FenrirDemo::DemoRunOptions::FromCommandLine(argc, argv, &config.runProblems);
     FenrirDemo::DemoScaffold demo = FenrirDemo::DemoScaffold::Install(app, std::move(config));
     // builtin:painter, which the Painter scene paints with and Overlay and Painter label with, registered once for the
     // app.

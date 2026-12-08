@@ -18,6 +18,17 @@ TEST_CASE("Fenrir::AssetsConfig, default-constructed through its registration, h
 {
     Fenrir::Testing::CheckDefaults(Fenrir::Describe<Fenrir::AssetsConfig>::Description(), {
         {"root", std::string("")},
+        {"hotReload", true},
+        {"reloadInterval", std::int64_t{250}},
+        {"reloadDebounce", std::int64_t{400}},
+    });
+}
+
+TEST_CASE("Fenrir::ImageImportOptions, default-constructed through its registration, has its description's defaults", "[types][defaults]")
+{
+    Fenrir::Testing::CheckDefaults(Fenrir::Describe<Fenrir::ImageImportOptions>::Description(), {
+        {"colourSpace", std::int64_t{0}},
+        {"mipmaps", true},
     });
 }
 
@@ -49,6 +60,40 @@ TEST_CASE("Fenrir::MaterialTexture, default-constructed through its registration
         {"sampler.wrapV", std::int64_t{0}},
         {"sampler.filter", std::int64_t{2}},
         {"sampler.anisotropy", std::int64_t{8}},
+    });
+}
+
+TEST_CASE("Fenrir::ModelImportKeep, default-constructed through its registration, has its description's defaults", "[types][defaults]")
+{
+    Fenrir::Testing::CheckDefaults(Fenrir::Describe<Fenrir::ModelImportKeep>::Description(), {
+        {"meshes", true},
+        {"materials", true},
+        {"images", true},
+        {"skins", true},
+        {"clips", true},
+    });
+}
+
+TEST_CASE("Fenrir::ModelImportOptions, default-constructed through its registration, has its description's defaults", "[types][defaults]")
+{
+    Fenrir::Testing::CheckDefaults(Fenrir::Describe<Fenrir::ModelImportOptions>::Description(), {
+        {"scale", 1.0},
+        {"axes", std::int64_t{0}},
+        {"keep.meshes", true},
+        {"keep.materials", true},
+        {"keep.images", true},
+        {"keep.skins", true},
+        {"keep.clips", true},
+        {"clips", Fenrir::Testing::Empty{}},
+        {"skeletonRoot", std::string("")},
+    });
+}
+
+TEST_CASE("Fenrir::ProjectConfig, default-constructed through its registration, has its description's defaults", "[types][defaults]")
+{
+    Fenrir::Testing::CheckDefaults(Fenrir::Describe<Fenrir::ProjectConfig>::Description(), {
+        {"name", std::string("")},
+        {"firstScene", std::string("")},
     });
 }
 

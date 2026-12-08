@@ -5,6 +5,8 @@ add_library(FenrirDemoScaffold STATIC
     include/FenrirDemoScaffold/DemoUI.hpp
     src/DemoScaffold.cpp
     src/DemoHelpers.cpp
+    src/DemoRoundTrip.hpp
+    src/DemoRoundTrip.cpp
     src/DemoUI.cpp
 )
 target_include_directories(FenrirDemoScaffold PUBLIC include)
@@ -26,7 +28,7 @@ if(FENRIR_ENABLE_SCRIPTING)
     target_compile_definitions(FenrirDemoScaffold PUBLIC FENRIR_DEMO_SCRIPTING=1)
     # PUBLIC FenrirScripting: DemoConfig carries the app's own extensions.
     target_link_libraries(FenrirDemoScaffold PUBLIC FenrirScripting
-                                             PRIVATE FenrirInputScripting FenrirWindowScripting FenrirAssetsScripting
+                                             PRIVATE FenrirCore FenrirInputScripting FenrirWindowScripting FenrirAssetsScripting
                                                      FenrirRendererScripting FenrirDebugDrawScripting)
     # The scaffold installs FenrirUI, so its scripting extension and the text and painter ones it builds on are the
     # scaffold's too, wherever they are built.

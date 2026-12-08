@@ -1,0 +1,16 @@
+// PhysicsConfig in a project file (ADR-0084): each field set here is away from its code default.
+{
+  format: 1,
+  type: "Fenrir::Project",
+  version: 1,
+  data: {
+    "Fenrir::PhysicsConfig": {
+      maxBodies: 1024,
+      collisionLayers: [
+        {name: "Static", mask: 2},
+        {name: "Moving"},
+      ],
+      interpolate: false,
+    },
+  },
+}

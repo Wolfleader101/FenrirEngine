@@ -47,6 +47,10 @@ internal sealed class Describer
     private readonly Dictionary<string, List<(FieldDecl At, string Subject, string Kind)>> m_owningFields =
         new(StringComparer.Ordinal);
 
+    // Each field holding an entity (its subject, `Ns::Type::member`), by itself or as an element: what the data-asset
+    // entity check names.
+    private readonly Dictionary<string, Decl> m_entityFields = new(StringComparer.Ordinal);
+
     // The type being described, which a field's type is held by.
     private string? m_describing;
 
@@ -133,6 +137,7 @@ internal sealed class Describer
 
         m_describing = null;
         CheckOwningKinds();
+        CheckDataAssetEntities();
         MarkByMember();
 
         // A private-members name the selection does not select is a nested type some selected type holds, or nothing.
@@ -347,6 +352,11 @@ internal sealed class Describer
         if (pending.Role == Role.BoundType)
         {
             var components = type.AsCXXRecordDecl?.Definition is CXXRecordDecl boundRecord ? BoundComponents(boundRecord) : null;
+            if (m_selection.ComponentOrders.TryGetValue(name, out var order))
+            {
+                components = InSelectedOrder(components, order, pending.Decl, name);
+            }
+
             return new BoundTypeDescription(name, size, alignment, typeDoc.Text, components) { Commands = typeDoc.Commands };
         }
 
@@ -382,7 +392,7 @@ internal sealed class Describer
             try
             {
                 var fieldDoc = FieldDoc(field, $"{name}::{field.Name}");
-                if (LeavesOutAsTransient(name, field, fieldDoc, pending.Role))
+                if (LeavesOutAsTransient(fieldDoc, pending.Role))
                 {
                     continue;
                 }
@@ -511,27 +521,11 @@ internal sealed class Describer
     /// <summary>
     /// Whether a field is left out because <c>@transient</c> marks it: code wiring (a list of callbacks, say) that a data
     /// asset or settings type holds and no file does, its type never read. Those two roles are reached by member, so a
-    /// field left out costs nothing; every other role's fields are its layout, which a binding mirrors whole, and a field
-    /// marked there throws.
+    /// field left out costs nothing. Every other role's fields are its layout, which a binding mirrors whole, so a field
+    /// marked there is kept and recorded as transient instead (read-back state a step writes, which no file holds).
     /// </summary>
-    private bool LeavesOutAsTransient(string typeName, FieldDecl field, DocComment.FieldDoc doc, Role role)
-    {
-        var subject = $"{typeName}::{field.Name}";
-        if (!doc.Transient)
-        {
-            return false;
-        }
-
-        if (role is Role.DataAsset or Role.Settings)
-        {
-            return true;
-        }
-
-        var phrase = Roles.Phrase(role);
-        throw Error(field, subject,
-                    $"@transient on a field, which {phrase} cannot leave out: a field marked @transient is code wiring " +
-                    $"a data asset or settings type holds, and {phrase}'s fields are its layout");
-    }
+    private static bool LeavesOutAsTransient(DocComment.FieldDoc doc, Role role) =>
+        doc.Transient && role is Role.DataAsset or Role.Settings;
 
     private FieldDescription DescribeField(string typeName, FieldDecl field, DocComment.FieldDoc doc)
     {
@@ -579,6 +573,7 @@ internal sealed class Describer
         {
             Formerly = doc.Formerly,
             Metadata = doc.Metadata,
+            Transient = doc.Transient,
         };
     }
 
@@ -726,6 +721,8 @@ internal sealed class Describer
             // The engine's own fixed-layout values, recognised by qualified name: the tool is binding-agnostic but not
             // engine-agnostic. Neither is described for the kind.
             case CXTypeKind.CXType_Record when IsEngineEntity(type):
+                // CheckDataAssetEntities walks descriptions, which keep no declarations: this points it at the field.
+                m_entityFields.TryAdd(subject, at);
                 return new FieldType("entity");
             case CXTypeKind.CXType_Record when AssetHandleTarget(type) is { } target:
                 return new FieldType("reference", Target: target)
@@ -995,6 +992,70 @@ internal sealed class Describer
         }
 
         static string Path(string? through) => through is null ? "where it is selected" : $"through {through}";
+    }
+
+    /// <summary>
+    /// ADR-0075's rule (SCHEMA.md, "Owning kinds"): a data asset is not in a scene, so it never holds an entity. Walks
+    /// each data asset's fields by value, through nested structs (a component held by value among them), list, optional
+    /// and array elements, tagged-union kinds and its base, and fails naming each entity field it reaches, the data
+    /// asset and the first path reaching it (<c>Ns::Spawner.slots[].target</c>).
+    /// </summary>
+    private void CheckDataAssetEntities()
+    {
+        foreach (var (name, _) in m_selection.Types.Where(type => type.Value == Role.DataAsset &&
+                                                                  m_described.ContainsKey(type.Key)))
+        {
+            var walked = new HashSet<string>(StringComparer.Ordinal) { name };
+            Walk(name, name);
+
+            void Walk(string type, string path)
+            {
+                switch (m_described.GetValueOrDefault(type))
+                {
+                    case StructDescription described:
+                        // A base's fields are the derived type's own: reached as Derived.field.
+                        if (described.Base is { } baseName && walked.Add(baseName))
+                        {
+                            Walk(baseName, path);
+                        }
+
+                        foreach (var field in described.Fields)
+                        {
+                            Reach(field.Type, $"{path}.{field.Name}", $"{described.Name}::{field.Name}");
+                        }
+
+                        break;
+                    case TaggedUnionDescription union:
+                        foreach (var kind in union.Kinds)
+                        {
+                            Reach(kind.Type, $"{path}.{kind.Name}", $"{union.Name}::{kind.Name}");
+                        }
+
+                        break;
+                }
+            }
+
+            void Reach(FieldType type, string path, string subject)
+            {
+                switch (type.Kind)
+                {
+                    case "entity":
+                        m_errors.Add(Error(m_entityFields[subject], subject,
+                                           $"an entity, which the data asset {name} reaches ({path}) and cannot " +
+                                           "hold: a data asset is not in a scene").Message);
+                        break;
+                    case "list" or "array":
+                        Reach(type.Element!, $"{path}[]", subject);
+                        break;
+                    case "optional":
+                        Reach(type.Element!, path, subject);
+                        break;
+                    case "struct" when walked.Add(type.TypeName!):
+                        Walk(type.TypeName!, path);
+                        break;
+                }
+            }
+        }
     }
 
     /// <summary>
@@ -1355,6 +1416,45 @@ internal sealed class Describer
             CXTypeKind.CXType_Bool => "bool",
             _ => IntegerKind(type) ?? "struct",
         })];
+    }
+
+    /// <summary>
+    /// A bound type's components in the order its selection's [components] names them, each keeping its offset; fails
+    /// on a name that is not a component, a component left out or named twice, and a bound type with no components.
+    /// </summary>
+    private List<BoundComponent> InSelectedOrder(List<BoundComponent>? components, IReadOnlyList<string> order,
+                                                 Cursor at, string typeName)
+    {
+        if (components is null)
+        {
+            throw Error(at, typeName,
+                        "[components] names an order, but it holds something other than scalars, so it has no components");
+        }
+
+        var failures = new List<string>();
+        foreach (var name in order.Where(name => components.All(component => component.Name != name)).Distinct())
+        {
+            failures.Add(Error(at, typeName,
+                               $"[components] names '{name}', which is not one of its components " +
+                               $"({string.Join(", ", components.Select(component => component.Name))})").Message);
+        }
+
+        foreach (var name in order.Where(name => order.Count(other => other == name) > 1).Distinct())
+        {
+            failures.Add(Error(at, typeName, $"[components] names '{name}' twice").Message);
+        }
+
+        foreach (var component in components.Where(component => !order.Contains(component.Name)))
+        {
+            failures.Add(Error(at, typeName, $"[components] leaves out its component '{component.Name}'").Message);
+        }
+
+        if (failures.Count > 0)
+        {
+            throw new DescribeException(string.Join("\n", failures));
+        }
+
+        return order.Select(name => components.Single(component => component.Name == name)).ToList();
     }
 
     /// <summary>

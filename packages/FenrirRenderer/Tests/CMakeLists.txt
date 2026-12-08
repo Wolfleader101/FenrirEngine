@@ -26,6 +26,10 @@ add_executable(FenrirRendererTests PublicHeaders.cpp CoreHeaders.cpp Device.cpp 
                                    GoldenComparison.cpp CullProbe.hpp DeviceTest.hpp DrawLists2D.hpp FakeSurface.hpp
                                    RecordingLogger.hpp RendererProbe.hpp RendererTestApp.hpp SkinningTestApp.hpp)
 target_include_directories(FenrirRendererTests PRIVATE ../src)
+# RendererConfig read from a project file through FenrirAssets's Project (ADR-0084).
+target_sources(FenrirRendererTests PRIVATE ProjectFile.cpp)
+target_compile_definitions(FenrirRendererTests
+                           PRIVATE FENRIR_RENDERER_PROJECT_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/renderer.project.json5")
 # The OpenGL backend too, for the cases where it cannot start: they need no GPU.
 # FenrirSkeleton as the skinning source the skinned tests draw from: the tests link it, the renderer never does
 # (ADR-0041).
@@ -46,14 +50,14 @@ fenrir_add_shaders(FenrirRendererTests PROGRAM UserTint VERTEX fixtures/user.ver
 # A user's material shader with a SKINNED key, which compute skinning leaves to its SKINNED variant (ADR-0050).
 fenrir_add_shaders(FenrirRendererTests PROGRAM UserSkinned VERTEX ../Shaders/Builtin/mesh.vert
                    FRAGMENT fixtures/plain.frag KEYS SKINNED EMBED)
-# Khronos's BoxTextured from the demo apps' shared assets, for SpawnModel on a real model, a glTF node with two meshes,
-# and FenrirAssets's skinned armatures fixture.
+# The asset roots of the tests that load a model, which load it by its path under that root: the demo apps' shared assets
+# (Khronos's BoxTextured, for SpawnModel on a real model), this package's fixtures (a glTF node with two meshes), and
+# FenrirAssets's model fixtures (its skinned armatures and its lights).
 target_compile_definitions(FenrirRendererTests PRIVATE
     FENRIR_TEST_USER_SHADER="${CMAKE_CURRENT_BINARY_DIR}/shaders/UserTint.fshader"
-    FENRIR_TEST_BOX_TEXTURED="${CMAKE_CURRENT_SOURCE_DIR}/../../../examples/assets/BoxTextured/BoxTextured.gltf"
-    FENRIR_TEST_TWO_PARTS="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/two_parts.gltf"
-    FENRIR_TEST_ARMATURES="${CMAKE_CURRENT_SOURCE_DIR}/../../FenrirAssets/tests/fixtures/models/armatures.gltf"
-    FENRIR_TEST_LIGHTS="${CMAKE_CURRENT_SOURCE_DIR}/../../FenrirAssets/tests/fixtures/models/lights.gltf")
+    FENRIR_TEST_EXAMPLE_ASSETS="${CMAKE_CURRENT_SOURCE_DIR}/../../../examples/assets"
+    FENRIR_TEST_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures"
+    FENRIR_TEST_MODEL_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/../../FenrirAssets/Tests/fixtures/models")
 add_test(NAME FenrirRenderer COMMAND FenrirRendererTests)
 
 # The GL pixel probes (the spec's seam 2): the OpenGL backend on a hidden window's OpenGL 4.6 core context, made through

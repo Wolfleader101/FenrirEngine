@@ -52,6 +52,7 @@ Plain data. `fields` lists every non-static data member in declaration order (wh
 | `doc` | The member's doc comment, when there is one. |
 | `formerly` | The member's former names from `@formerly`, in the order written, when it has any. |
 | `metadata` | What its metadata commands give, when it has any: an object with only the keys of the commands present (see "Type and field doc commands"). |
+| `transient` | `true` when the member is marked `@transient`: read-back state kept in the layout that a file never holds (absent otherwise). |
 
 ### `tagged-union`
 
@@ -66,7 +67,7 @@ A class whose only non-static data members are an enum tag followed by one anony
 
 ### `bound-type`
 
-A type every binding has its own of (a vector, a quaternion, an entity handle). Its `size` and `alignment` are recorded, and it need not be plain data. When every value it holds is a scalar, `components` lists them in storage order, each with `name`, `offset` and `kind` (a number kind, `bool` or `char16`): a member of an anonymous union is its first member's, and a nested struct's members and an array's elements (a `std::array`'s as its C array's) are named by path (`value[0].x`), so a vector is its three `f32` and a 4x4 matrix its sixteen. A bound type holding anything else (a pointer, an enum) has no `components`. A binding's mirror is its own, so Iris.Bindings does not read them.
+A type every binding has its own of (a vector, a quaternion, an entity handle). Its `size` and `alignment` are recorded, and it need not be plain data. When every value it holds is a scalar, `components` lists them in storage order, or in the order the header reader was told to visit them in (`Quat` as `x, y, z, w` where glm stores `w` first; one it was not told of keeps storage order), each with `name`, `offset` and `kind` (a number kind, `bool` or `char16`), the offset being the component's own in either order: a member of an anonymous union is its first member's, and a nested struct's members and an array's elements (a `std::array`'s as its C array's) are named by path (`value[0].x`), so a vector is its three `f32` and a 4x4 matrix its sixteen. A bound type holding anything else (a pointer, an enum) has no `components`. A binding's mirror is its own, so Iris.Bindings does not read them.
 
 ### `enum`
 
@@ -85,7 +86,7 @@ Described when a field uses it, or when the selection names it with the role `en
 | `struct` | A described struct, tagged union or bound type, held by value; `type` names it. |
 | `array` | `length` elements of `elementKind`, contiguous. An array's elements are never arrays or fixed strings. |
 | `pointer` | 8 opaque bytes: any pointer, its target never described. |
-| `entity` | 16 bytes: the engine's entity (`Fenrir::Entity`), recognised by its qualified name. It is never described for the kind: FenrirECS's description, which selects it as a `shared-struct`, records its layout. |
+| `entity` | 16 bytes: the engine's entity (`Fenrir::Entity`), recognised by its qualified name. It is never described for the kind: FenrirECS's description, which selects it as a `shared-struct`, records its layout. Any role may hold it, but no `data-asset` reaches one, not even through a component it holds by value (ADR-0075; see "Owning kinds"). |
 | `fixed-string` | `length` bytes of UTF-8 text, zero-terminated: a C array of `char` or `char8_t` (`char name[256]`), holding at most `length` - 1 bytes. A reader cuts longer text at `length` - 1 bytes on a UTF-8 boundary. An array of `signed char`, `unsigned char` or `std::uint8_t`, and a `std::array` of `char`, stay an `array` of `u8`. |
 | `reference` | 8 bytes: an asset handle (`Fenrir::AssetHandle<T>`, recognised by its qualified name), a `u32` slot index then a `u32` generation; `target` names `T`. The handle is never described for the kind. |
 | `string`, `list`, `optional`, `path` | The owning kinds: a `std::string`, a `std::vector<T>` (any element kind, a `list` included), a `std::optional<T>` (any but `optional`) and a `std::filesystem::path`, with the element keys for a list and an optional. Only a `data-asset` or `settings` type, or a nested struct only they reach, holds one. |
@@ -94,7 +95,7 @@ Anything else (a C++ reference, `T&`, `long double`, `wchar_t`, a bit-field, ...
 
 ## Owning kinds
 
-A `data-asset` or `settings` type is reached by member through a generated visitor, so it may hold the owning kinds. It, and every struct whose layout holds an owning kind, records no `size`, `alignment` or field `offset`: they are the standard library's. A `data-asset` may extend one other, recorded as `base`, and its `fields` are only those it declares. Iris.Bindings skips every `data-asset` and `settings` type and every nested type and enum that only they reach, without failing or logging (the C# spec binds them), and fails naming the field on an owning kind or a missing layout in any type it binds.
+A `data-asset` or `settings` type is reached by member through a generated visitor, so it may hold the owning kinds. It, and every struct whose layout holds an owning kind, records no `size`, `alignment` or field `offset`: they are the standard library's. A `data-asset` may extend one other, recorded as `base`, and its `fields` are only those it declares. A `data-asset` never reaches an `entity` (ADR-0075): one reached through any field, element, base or component it holds by value fails the tool naming the field, the data asset and the path. Iris.Bindings skips every `data-asset` and `settings` type and every nested type and enum that only they reach, without failing or logging (the C# spec binds them), and fails naming the field on an owning kind or a missing layout in any type it binds.
 
 ## Defaults
 
@@ -108,7 +109,7 @@ Each field's `default` is the value its default member initialiser gives, record
 | `enum` | The enumerator's name, as a string. |
 | `pointer` | `null` (only a null pointer is recorded). |
 | `struct` of a described struct or tagged union | An object of the members the initialiser sets, in storage order, each with its own `default` value; `{}` when it sets none, which is the type's own defaults (C++ `T{}`). |
-| `struct` of a bound type | An object of every component's value, by component name, in storage order; `{}` for the bound type's own default. |
+| `struct` of a bound type | An object of every component's value, by component name, in storage order whatever order `components` takes; `{}` for the bound type's own default. |
 | `array` | A list of `length` element defaults. |
 | `entity`, `reference` | `null`: the empty entity or handle, the only default recorded. |
 | `fixed-string` | The text, as a string: `""` when empty. |
@@ -148,6 +149,6 @@ A field's comment (a struct's member, or a tagged union's tag) takes:
 | `@hidden` | `metadata.hidden`: `true`; an inspector does not show it. |
 | `@multiline` | `metadata.multiline`: `true`; an inspector edits its text over several lines. |
 | `@units text` | `metadata.units`: the units an inspector shows beside the value (`m/s`, `percent`). |
-| `@transient` | Nothing: the field is left out of `fields` and its type is never read. It is code wiring (a list of callbacks, say) that a `data-asset` or `settings` type holds and no file does. Those two are reached by member, so a field left out costs nothing; in any other role, or on a tagged union's tag, it fails the tool, since there the fields are the layout a binding mirrors. |
+| `@transient` | On a `data-asset` or `settings` type, nothing: the field is left out of `fields` and its type is never read. It is code wiring (a list of callbacks, say) that no file holds; those two are reached by member, so a field left out costs nothing. In any other role the fields are the layout a binding mirrors, so the field is kept and records `transient`: read-back state a step writes (a character's last move), which no file holds. On a tagged union's tag it fails the tool. |
 
 A number is written as JSON's, the shortest that reads back as the same value. A text command's text is the rest of its line; a flag takes nothing after it. Every command but `@formerly` is given at most once. A type's command on a field, a field's on a type, any command on an enumerator or a tagged union's kind, a malformed one (`@version 0`, `@range 10`, `@formerly` with no name) or a second of one fails the tool, naming the type, member and command. Nothing checks a command against the member's kind: `@multiline` on a number is recorded as written.

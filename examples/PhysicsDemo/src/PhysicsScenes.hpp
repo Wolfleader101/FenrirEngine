@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 
 #include "FenrirDemoScaffold/DemoScaffold.hpp"
 
@@ -19,9 +20,10 @@ namespace PhysicsDemo
     /**
      * @brief Playground (C++), the legacy Default scene's physics: a box stack on a ground, a kinematic paddle game
      * code sweeps through it in Tick, and a static textured box on its edge with a triangle-mesh collider cooked from
-     * its model, with boxes dropped onto it. Adds its Tick system to `app`.
+     * its model, with boxes dropped onto it. Adds its Tick system to `app`. `physics` is filled by the scaffold's
+     * installPackages, before any scene spawns.
      */
-    [[nodiscard]] FenrirDemo::DemoScene Playground(Fenrir::App& app, Fenrir::Physics& physics);
+    [[nodiscard]] FenrirDemo::DemoScene Playground(Fenrir::App& app, std::optional<Fenrir::Physics>& physics);
 
     /** @brief Playground (C#)'s number, which its C# systems know it by (scripts/Playground.cs). */
     inline constexpr std::uint32_t PlaygroundCSharpScene = 1;
@@ -49,9 +51,10 @@ namespace PhysicsDemo
 
     /**
      * @brief Character (C++): a character body walked through a small level by the keys or an autopilot, with a follow
-     * camera of its own. Adds its Tick and Update systems to `app`.
+     * camera of its own. Adds its Tick and Update systems to `app`. `physics` is filled by the scaffold's
+     * installPackages, before any scene spawns.
      */
-    [[nodiscard]] FenrirDemo::DemoScene Character(Fenrir::App& app, Fenrir::Physics& physics);
+    [[nodiscard]] FenrirDemo::DemoScene Character(Fenrir::App& app, std::optional<Fenrir::Physics>& physics);
 
     /** @brief Character (C#)'s number, which its C# systems know it by (scripts/Character.cs). */
     inline constexpr std::uint32_t CharacterCSharpScene = 3;

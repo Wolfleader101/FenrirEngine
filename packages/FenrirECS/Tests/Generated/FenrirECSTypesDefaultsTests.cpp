@@ -21,6 +21,20 @@ TEST_CASE("Fenrir::Entity, default-constructed through its registration, has its
     });
 }
 
+TEST_CASE("Fenrir::EntityId, default-constructed through its registration, has its description's defaults", "[types][defaults]")
+{
+    Fenrir::Testing::CheckDefaults(Fenrir::Describe<Fenrir::EntityId>::Description(), {
+        {"value", std::int64_t{0}},
+    });
+}
+
+TEST_CASE("Fenrir::Instance, default-constructed through its registration, has its description's defaults", "[types][defaults]")
+{
+    Fenrir::Testing::CheckDefaults(Fenrir::Describe<Fenrir::Instance>::Description(), {
+        {"source", std::string("")},
+    });
+}
+
 TEST_CASE("Fenrir::Name, default-constructed through its registration, has its description's defaults", "[types][defaults]")
 {
     Fenrir::Testing::CheckDefaults(Fenrir::Describe<Fenrir::Name>::Description(), {
@@ -44,10 +58,10 @@ TEST_CASE("Fenrir::Transform, default-constructed through its registration, has 
         {"pos.x", 0.0},
         {"pos.y", 0.0},
         {"pos.z", 0.0},
-        {"rot.w", 1.0},
         {"rot.x", 0.0},
         {"rot.y", 0.0},
         {"rot.z", 0.0},
+        {"rot.w", 1.0},
         {"scale.x", 1.0},
         {"scale.y", 1.0},
         {"scale.z", 1.0},

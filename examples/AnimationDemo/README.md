@@ -7,8 +7,10 @@ FenrirSkeleton and FenrirAnimation come with FenrirAssets, so the app needs no o
 packages (FenrirAssets among them) and before Scripting, so the C# scenes' pose stage systems find the pipeline when the
 scripts load; the renderer finds the skinning source `Skeletons` registers (ADR-0041). With scripting built
 (`FENRIR_ENABLE_SCRIPTING`) it adds scenes 8 and 9, the C# twins of Playback and Bone attachments (`scripts/`, ticket 13),
-run with the skeleton and animation extensions as PhysicsDemo's C# scenes are with physics's. With `FENRIR_ENABLE_PHYSICS` it also installs FenrirPhysics, before
-the scaffold, for scene 5's shield and boxes, and adds that scene's `Tick` glue.
+run with the skeleton and animation extensions as PhysicsDemo's C# scenes are with physics's. With `FENRIR_ENABLE_PHYSICS` it also installs FenrirPhysics, in
+`installPackages` too, for scene 5's shield and boxes, and adds that scene's `Tick` glue. Each package's config
+(`Fenrir::AnimationConfig`, `PhysicsConfig`) is the project's, with `--project` (the scaffold README's "The project file
+and the command line").
 
 Its models (`assets/ATTRIBUTION.md`): Quaternius's CC0 human from ActionForge's animation library, a skinned mannequin
 whose clips are files of their own on the same skeleton (they bind to it by bone name); Khronos's `Fox`; Khronos's

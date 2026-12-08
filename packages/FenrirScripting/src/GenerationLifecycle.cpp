@@ -9,6 +9,8 @@
 #include <system_error>
 #include <utility>
 
+#include "FenrirCore/FileStamp.hpp"
+
 namespace Fenrir::Detail
 {
     // It is deleted when the last owner lets go: the generation loaded from it, a released generation that has not
@@ -112,22 +114,6 @@ namespace Fenrir::Detail
         m_watcher = ReloadWatcher({m_settings.hotReload, m_settings.reloadInterval, m_settings.reloadDebounce});
     }
 
-    std::optional<GenerationLifecycle::FileStamp> GenerationLifecycle::StampNow() const
-    {
-        std::error_code error;
-        const auto modified = std::filesystem::last_write_time(m_settings.assembly, error);
-        if (error)
-        {
-            return std::nullopt;
-        }
-        const auto size = std::filesystem::file_size(m_settings.assembly, error);
-        if (error)
-        {
-            return std::nullopt;
-        }
-        return FileStamp{modified, size};
-    }
-
     GenerationLifecycle::Result GenerationLifecycle::Load()
     {
         if (m_loader == nullptr)
@@ -137,7 +123,7 @@ namespace Fenrir::Detail
         auto loaded = LoadGeneration(nullptr);
         if (loaded.Succeeded())
         {
-            m_watcher.MarkLoaded(StampNow());
+            m_watcher.MarkLoaded(StampOf(m_settings.assembly));
         }
         return loaded;
     }
@@ -251,7 +237,7 @@ namespace Fenrir::Detail
         {
             m_hooks.beforeReload();
         }
-        m_watcher.MarkLoaded(StampNow());
+        m_watcher.MarkLoaded(StampOf(m_settings.assembly));
 
         Unload();
         // What to go back to if the new build does not load. Taken now: a generation that loads and then fails to start
@@ -289,7 +275,10 @@ namespace Fenrir::Detail
         {
             return Watch::Idle;
         }
-        return m_watcher.Poll(now, [this] { return StampNow(); }, [this] { return CanBeRead(m_settings.assembly); });
+        return m_watcher.Poll(
+            now,
+            [this](const std::optional<ReloadWatcher::Stamp>& loaded) { return StampOf(m_settings.assembly, loaded); },
+            [this] { return CanBeRead(m_settings.assembly); });
     }
 
     void GenerationLifecycle::ReloadIfReady(std::chrono::steady_clock::time_point now) noexcept

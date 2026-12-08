@@ -1,0 +1,32 @@
+// A project file (ADR-0084): each settings type's fields by its canonical name, over the caller's code defaults.
+{
+  format: 1,
+  type: "Fenrir::Project",
+  version: 1,
+  data: {
+    "Fenrir::AssetsConfig": {
+      // Relative to this file's directory, not the working directory.
+      root: "content",
+      reloadInterval: 100,
+    },
+    "Fenrir::ProjectConfig": {
+      name: "Fixture Game",
+      firstScene: "scenes/start.scene.json5",
+    },
+    // A type no package in this build describes: kept as it is, with no diagnostic.
+    "Game::Telemetry": {
+      endpoint: "https://example.invalid/report",
+      enabled: true,
+    },
+    "AssetsTest::GraphicsSettings": {
+      version: 2,
+      shadowResolution: 2048,
+      skybox: "sky/day.hdr",
+      shaderDirectories: ["shaders", "../shared/shaders"],
+      capture: "captures",
+      grading: {
+        lut: "luts/warm.png",
+      },
+    },
+  },
+}

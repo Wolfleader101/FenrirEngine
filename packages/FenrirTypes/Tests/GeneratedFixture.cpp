@@ -206,7 +206,7 @@ TEST_CASE("Visiting a fixed-layout component reads the values an instance holds"
 
     const std::vector<Seen> expected = {
         {"fill", Kind::F32, 0},      {"ticks", Kind::I32, 4},   {"span", Kind::I32, 8},
-        {"enabled", Kind::Bool, 12}, {"scaled", Kind::F32, 16},
+        {"enabled", Kind::Bool, 12}, {"scaled", Kind::F32, 16}, {"reading", Kind::F32, 20},
     };
     INFO("Dial's fields, with Fixture.api.json's kinds and offsets");
     REQUIRE(visitor.seen == expected);
@@ -245,6 +245,20 @@ TEST_CASE("A field's doc, former names and metadata are the ones its doc command
     REQUIRE(ticks.metadata.range->max == 10.5);
     REQUIRE_FALSE(ticks.metadata.step.has_value());
     REQUIRE_FALSE(ticks.metadata.hidden);
+}
+
+TEST_CASE("A component's transient field is in its layout and says it is transient")
+{
+    Registered fixture;
+    const TypeDescription& dial = fixture.Get("Fixture::Dial");
+
+    INFO("Dial::reading, marked @transient, is still one of Dial's fields, at its offset");
+    REQUIRE(dial.fields.size() == 6);
+    REQUIRE(dial.fields[5].name == "reading");
+    REQUIRE(dial.fields[5].offset == 20);
+    INFO("and its FieldInfo says it is transient, where Dial::fill's does not");
+    REQUIRE(dial.fields[5].transient);
+    REQUIRE_FALSE(dial.fields[0].transient);
 }
 
 TEST_CASE("A nested struct, an enum and an array of structs point at their own registered descriptions")
@@ -532,6 +546,40 @@ TEST_CASE("Selecting a tag value no alternative has changes nothing")
     INFO("ShapeType has no value 9, so nothing is selected and the sphere stays");
     REQUIRE_FALSE(description.SelectAlternative(&shape, 9));
     REQUIRE(shape.Type() == Fixture::ShapeType::Sphere);
+}
+
+TEST_CASE("A value reference to a tagged union selects its alternative through the description")
+{
+    Registered fixture;
+    const TypeDescription& description = fixture.Get("Fixture::Shape");
+    Fixture::Shape shape(Fixture::BoxShape{Fixture::Vec3(7.0f)});
+    const Fenrir::ValueType type{.kind = Kind::Struct, .type = &description};
+
+    INFO("a reader holding only a reference to a nested union, as a field visitor gives it, selects Sphere");
+    REQUIRE(Fenrir::ValueRef(&shape, type).SelectAlternative(1));
+    REQUIRE(shape.Type() == Fixture::ShapeType::Sphere);
+}
+
+TEST_CASE("A value reference to a struct that is no tagged union selects nothing")
+{
+    Registered fixture;
+    Fixture::Collider collider;
+    collider.solid = false;
+    const Fenrir::ValueType type{.kind = Kind::Struct, .type = &fixture.Get("Fixture::Collider")};
+
+    INFO("Collider has no alternatives, so nothing is selected or written");
+    REQUIRE_FALSE(Fenrir::ValueRef(&collider, type).SelectAlternative(0));
+    REQUIRE_FALSE(collider.solid);
+}
+
+TEST_CASE("A value reference to a scalar selects nothing")
+{
+    float number = 2.0f;
+    const Fenrir::ValueType f32{.kind = Kind::F32};
+
+    INFO("a float has no description, so nothing is selected or written");
+    REQUIRE_FALSE(Fenrir::ValueRef(&number, f32).SelectAlternative(0));
+    REQUIRE(number == 2.0f);
 }
 
 TEST_CASE("Selecting an alternative of a struct, which has none, changes nothing")

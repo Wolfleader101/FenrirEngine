@@ -50,7 +50,8 @@ namespace Fenrir::Detail
         return extension == ".cubemap";
     }
 
-    ImageImport ImportCubemapFile(const std::filesystem::path& file, std::span<const std::byte> bytes)
+    ImageImport ImportCubemapFile(const std::filesystem::path& file, std::span<const std::byte> bytes,
+                                  const ImageImportOptions& options)
     {
         const std::string text(reinterpret_cast<const char*>(bytes.data()), bytes.size());
 
@@ -91,6 +92,7 @@ namespace Fenrir::Detail
 
         ImageData cubemap;
         cubemap.shape = ImageShape::Cubemap;
+        cubemap.mipmaps = options.mipmaps;
         for (std::size_t face = 0; face < FaceNames.size(); ++face)
         {
             const std::string_view name = FaceNames.at(face);
@@ -105,7 +107,7 @@ namespace Fenrir::Detail
             {
                 return Fail(std::format("face {}'s image '{}' could not be read", name, shown));
             }
-            ImageImport imported = ImportImage(faceBytes);
+            ImageImport imported = ImportImage(faceBytes, options);
             if (!imported.image)
             {
                 return Fail(std::format("face {}'s image '{}' did not import: {}", name, shown, imported.error));

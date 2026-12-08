@@ -26,7 +26,7 @@ namespace Fenrir::Detail
         }
     } // namespace
 
-    ImageImport ImportImage(std::span<const std::byte> file)
+    ImageImport ImportImage(std::span<const std::byte> file, const ImageImportOptions& options)
     {
         if (file.size() > static_cast<std::size_t>(INT_MAX))
         {
@@ -62,6 +62,12 @@ namespace Fenrir::Detail
             return {std::nullopt, StbError()};
         }
 
+        if (options.colourSpace != ImportColourSpace::FromUse)
+        {
+            image.colourSpace =
+                options.colourSpace == ImportColourSpace::Srgb ? ColourSpace::Srgb : ColourSpace::Linear;
+        }
+        image.mipmaps = options.mipmaps;
         image.width = static_cast<std::uint32_t>(width);
         image.height = static_cast<std::uint32_t>(height);
         image.pixels.resize(std::size_t{image.width} * image.height * pixelBytes);

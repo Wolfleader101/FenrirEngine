@@ -4,15 +4,19 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <format>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
+#include <variant>
 #include <vector>
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
 #include "AssetsTest.hpp"
+#include "DataAssetsTest.hpp"
 #include "FenrirAssets/Model.hpp"
 #include "FenrirAssets/ShaderContainer.hpp"
 #include "FenrirScene/Scene.hpp"
@@ -515,7 +519,7 @@ TEST_CASE("A skinned glTF mesh is imported with a skin section baked against its
     const Fenrir::Model& model = LoadScene(test, "skinned.gltf");
 
     INFO("every node is kept, the joint included");
-    REQUIRE(model.nodes.size() == 4);
+    REQUIRE(model.nodes.size() == 5);
     INFO("the skinned mesh and the static mesh are both imported");
     REQUIRE(model.meshes.size() == 2);
     REQUIRE(model.skeletons.size() == 1);
@@ -547,8 +551,8 @@ TEST_CASE("A skinned glTF mesh is imported with a skin section baked against its
     REQUIRE(FindNode(model, "Bone").kind == Fenrir::ModelNodeKind::Bone);
     REQUIRE(FindNode(model, "Bone").skeleton == 0);
     REQUIRE(FindNode(model, "Bone").bone == 0);
-    REQUIRE(model.skeletonOwners == std::vector<std::int32_t>{0});
-    REQUIRE(model.nodes[0].name == "Rig");
+    REQUIRE(model.skeletonOwners == std::vector<std::int32_t>{1});
+    REQUIRE(model.nodes[1].name == "Rig");
     INFO("nothing is warned");
     REQUIRE(test.warnings->empty());
 }
@@ -631,4 +635,338 @@ TEST_CASE("A model file the importer cannot read fails the load with its message
     REQUIRE(broken.diagnostic->reason == Fenrir::LoadFailure::ImportFailed);
     REQUIRE_FALSE(broken.diagnostic->importerMessage.empty());
     REQUIRE(test.errors->size() == 1);
+}
+
+namespace
+{
+    using AssetsTest::TempRoot;
+
+    // A model sidecar's envelope (ADR-0084) holding `data`, the fields of ModelImportOptions.
+    std::string Sidecar(std::string_view data)
+    {
+        return AssetsTest::SidecarEnvelope("Fenrir::ModelImportOptions", data);
+    }
+
+    // An asset root of the test's own holding copies of model fixtures, beside which a test writes sidecars.
+    struct SidecarApp
+    {
+        TempRoot root;
+        AssetsApp test{Fenrir::AssetsConfig{root.Path()}};
+
+        // Copies the fixture `file` of `fixtures/models/` to the root, by the same name.
+        void Copy(std::string_view file) const
+        {
+            root.Copy(AssetsTest::Fixtures() / "models" / file, file);
+        }
+
+        Fenrir::LoadResult<Fenrir::Model> Load(const std::string& file)
+        {
+            Fenrir::LoadResult<Fenrir::Model> loaded = test.store.Load<Fenrir::Model>(file, AssetOwner::App());
+            INFO("the model loads: " << (loaded.diagnostic ? loaded.diagnostic->importerMessage : std::string()));
+            REQUIRE(loaded.Ok());
+            return loaded;
+        }
+
+        const Fenrir::Model& Model(const Fenrir::LoadResult<Fenrir::Model>& loaded) const
+        {
+            const Fenrir::Model* model = test.store.TryGet(loaded.handle);
+            REQUIRE(model != nullptr);
+            return *model;
+        }
+    };
+
+    Fenrir::Math::Quat AboutX(float degrees)
+    {
+        return glm::angleAxis(glm::radians(degrees), Fenrir::Math::Vec3(1.0f, 0.0f, 0.0f));
+    }
+
+    // The channel of `clip` keying `target`'s `path`.
+    const Fenrir::ClipChannel& ChannelOn(const Fenrir::ClipData& clip, std::string_view target, Fenrir::ClipPath path)
+    {
+        const auto found = std::ranges::find_if(clip.channels, [&](const Fenrir::ClipChannel& channel) {
+            return channel.targetName == target && channel.path == path;
+        });
+        INFO("the clip keys " << target);
+        REQUIRE(found != clip.channels.end());
+        return *found;
+    }
+
+    // Loads `path` as a `T`, which must fail as a label the model's import options dropped.
+    template <typename T>
+    void RequireDropped(AssetsApp& test, const std::string& path)
+    {
+        const Fenrir::LoadResult<T> loaded = test.store.Load<T>(path, AssetOwner::App());
+        INFO(path << " does not load, saying the import options dropped it");
+        REQUIRE(loaded.diagnostic.has_value());
+        REQUIRE(loaded.diagnostic->reason == Fenrir::LoadFailure::LabelNotFound);
+        REQUIRE(loaded.diagnostic->importerMessage.find("import options drop") != std::string::npos);
+    }
+} // namespace
+
+TEST_CASE("A model with no sidecar imports with the default options", "[assets][models][import-options]")
+{
+    SidecarApp app;
+    app.Copy("scene.glb");
+    const Fenrir::LoadResult<Fenrir::Model> loaded = app.Load("scene.glb");
+    const Fenrir::Model& model = app.Model(loaded);
+
+    INFO("the load succeeds whole, with no diagnostic");
+    REQUIRE(loaded.Status() == Fenrir::LoadStatus::Succeeded);
+    REQUIRE(loaded.diagnostics.empty());
+    INFO("the root is as the file has it, and every kind is kept");
+    const Fenrir::ModelNode& root = FindNode(model, "Root");
+    REQUIRE(Near(root.rest.pos, {1.0f, 2.0f, 3.0f}));
+    REQUIRE(Near(root.rest.scale, {2.0f, 2.0f, 2.0f}));
+    REQUIRE(model.meshes.size() == 2);
+    REQUIRE(model.materials.size() == 2);
+    REQUIRE(model.images.size() == 2);
+}
+
+TEST_CASE("A sidecar's scale multiplies into scene.glb's root", "[assets][models][import-options]")
+{
+    SidecarApp app;
+    app.Copy("scene.glb");
+    app.root.Write("scene.glb.import.json5", Sidecar("{ scale: 0.5 }"));
+    const Fenrir::LoadResult<Fenrir::Model> loaded = app.Load("scene.glb");
+    const Fenrir::Model& model = app.Model(loaded);
+    REQUIRE(loaded.Status() == Fenrir::LoadStatus::Succeeded);
+
+    INFO("the root's translation and scale are halved, and its rotation kept");
+    const Fenrir::ModelNode& root = FindNode(model, "Root");
+    REQUIRE(Near(root.rest.pos, {0.5f, 1.0f, 1.5f}));
+    REQUIRE(Near(root.rest.scale, {1.0f, 1.0f, 1.0f}));
+    REQUIRE(SameRotation(root.rest.rot, glm::angleAxis(glm::radians(90.0f), Fenrir::Math::Vec3(0.0f, 1.0f, 0.0f))));
+    INFO("the nodes below keep their own transforms");
+    REQUIRE(Near(FindNode(model, "Panel").rest.pos, {0.0f, 1.0f, 0.0f}));
+}
+
+TEST_CASE("A sidecar reads scene.obj Z-up", "[assets][models][import-options]")
+{
+    SidecarApp app;
+    app.Copy("scene.obj");
+    app.Copy("scene.mtl");
+    app.Copy("checker.png");
+    app.Copy("normal.png");
+    app.root.Write("scene.obj.import.json5", Sidecar("{ axes: \"ZUp\" }"));
+    const Fenrir::Model& model = app.Model(app.Load("scene.obj"));
+
+    INFO("each root node turns a quarter about -X, taking the file's +Z to +Y");
+    REQUIRE_FALSE(model.nodes.empty());
+    for (const Fenrir::ModelNode& node : model.nodes)
+    {
+        if (node.parent < 0)
+        {
+            REQUIRE(SameRotation(node.rest.rot, AboutX(-90.0f)));
+        }
+    }
+}
+
+TEST_CASE("A sidecar's axes override the up axis in an FBX file's header", "[assets][models][import-options]")
+{
+    SidecarApp app;
+    app.Copy("units.fbx");
+    app.root.Write("units.fbx.import.json5", Sidecar("{ axes: \"YUp\", scale: 2 }"));
+    const Fenrir::LoadResult<Fenrir::Model> loaded = app.Load("units.fbx");
+    const Fenrir::Model& model = app.Model(loaded);
+    REQUIRE(loaded.Status() == Fenrir::LoadStatus::Succeeded);
+
+    INFO("units.fbx says Z up; read Y up, its root keeps only the unit conversion, doubled");
+    const Fenrir::ModelNode& owner = FindNode(model, "Owner");
+    REQUIRE(Near(owner.rest.pos, {2.0f, 4.0f, 6.0f}));
+    INFO("its skeleton is still owned by Owner, as without the options");
+    REQUIRE(model.skeletons.size() == 1);
+    REQUIRE(model.nodes[static_cast<std::size_t>(model.skeletonOwners[0])].name == "Owner");
+}
+
+TEST_CASE("A sidecar keeps only the named clips of skinned.gltf", "[assets][models][import-options]")
+{
+    SidecarApp app;
+    app.Copy("skinned.gltf");
+    app.Copy("skinned.bin");
+    app.root.Write("skinned.gltf.import.json5", Sidecar("{ clips: [\"Turn\", \"Slide\", \"Missing\"] }"));
+    const Fenrir::Model& model = app.Model(app.Load("skinned.gltf"));
+
+    INFO("Raise is dropped; Turn and Slide are kept, in the file's order");
+    REQUIRE(model.clips.size() == 2);
+    REQUIRE(app.test.store.Load<Fenrir::Clip>("skinned.gltf#Clip1", AssetOwner::App()).Ok());
+    REQUIRE_FALSE(app.test.store.Load<Fenrir::Clip>("skinned.gltf#Clip2", AssetOwner::App()).Ok());
+    const Fenrir::ClipData* turn = app.test.store.TryGet(model.clips[0]);
+    REQUIRE(turn != nullptr);
+    REQUIRE(turn->channels.size() == 1);
+    REQUIRE(turn->channels[0].path == Fenrir::ClipPath::Rotation);
+    INFO("a name no clip has is warned of");
+    REQUIRE(Contains(*app.test.warnings, "'Missing'"));
+}
+
+TEST_CASE("A sidecar's scale reaches the clip keys on a root node", "[assets][models][import-options]")
+{
+    SidecarApp app;
+    app.Copy("skinned.gltf");
+    app.Copy("skinned.bin");
+    app.root.Write("skinned.gltf.import.json5", Sidecar("{ scale: 2 }"));
+    const Fenrir::Model& model = app.Model(app.Load("skinned.gltf"));
+
+    REQUIRE(model.clips.size() == 3);
+    const Fenrir::ClipData* slide = app.test.store.TryGet(model.clips[2]);
+    REQUIRE(slide != nullptr);
+    INFO("Slide moves Stage, the root, twice as far");
+    const Fenrir::ClipChannel& stage = ChannelOn(*slide, "Stage", Fenrir::ClipPath::Translation);
+    REQUIRE(Near(Fenrir::Math::Vec3(stage.values.back()), {2.0f, 0.0f, 0.0f}));
+    INFO("Raise, on Bone below it, keeps its keys");
+    const Fenrir::ClipData* raise = app.test.store.TryGet(model.clips[0]);
+    REQUIRE(raise != nullptr);
+    REQUIRE(Near(Fenrir::Math::Vec3(ChannelOn(*raise, "Bone", Fenrir::ClipPath::Translation).values.back()),
+                 {0.0f, 2.0f, 0.0f}));
+}
+
+TEST_CASE("A sidecar's skeleton root moves skinned.gltf's skeleton owner", "[assets][models][import-options]")
+{
+    SidecarApp app;
+    app.Copy("skinned.gltf");
+    app.Copy("skinned.bin");
+
+    SECTION("a node above the root bones becomes the owner")
+    {
+        app.root.Write("skinned.gltf.import.json5", Sidecar("{ skeletonRoot: \"Stage\" }"));
+        const Fenrir::Model& model = app.Model(app.Load("skinned.gltf"));
+        REQUIRE(model.skeletonOwners.size() == 1);
+        REQUIRE(model.nodes[static_cast<std::size_t>(model.skeletonOwners[0])].name == "Stage");
+        INFO("the bone's rest is now relative to Stage, through Rig");
+        const Fenrir::SkeletonData* skeleton = app.test.store.TryGet(model.skeletons[0]);
+        REQUIRE(skeleton != nullptr);
+        REQUIRE(Near(skeleton->bones[0].rest.pos, {0.0f, 1.0f, 0.0f}));
+    }
+    SECTION("a bone is no owner: the usual rule stands, with a warning")
+    {
+        app.root.Write("skinned.gltf.import.json5", Sidecar("{ skeletonRoot: \"Bone\" }"));
+        const Fenrir::Model& model = app.Model(app.Load("skinned.gltf"));
+        REQUIRE(model.nodes[static_cast<std::size_t>(model.skeletonOwners[0])].name == "Rig");
+        REQUIRE(Contains(*app.test.warnings, "skeleton root"));
+    }
+    SECTION("a name no node has: the usual rule stands, with a warning")
+    {
+        app.root.Write("skinned.gltf.import.json5", Sidecar("{ skeletonRoot: \"Nowhere\" }"));
+        const Fenrir::Model& model = app.Model(app.Load("skinned.gltf"));
+        REQUIRE(model.nodes[static_cast<std::size_t>(model.skeletonOwners[0])].name == "Rig");
+        REQUIRE(Contains(*app.test.warnings, "'Nowhere'"));
+    }
+}
+
+TEST_CASE("A kind a sidecar drops leaves its labels unloaded", "[assets][models][import-options]")
+{
+    SidecarApp app;
+    app.Copy("scene.gltf");
+    app.Copy("scene.bin");
+    app.Copy("checker.png");
+    app.Copy("normal.png");
+    app.Copy("skinned.gltf");
+    app.Copy("skinned.bin");
+
+    SECTION("materials and images: each mesh draws with the store's white material")
+    {
+        app.root.Write("scene.gltf.import.json5", Sidecar("{ keep: { materials: false, images: false } }"));
+        const Fenrir::Model& model = app.Model(app.Load("scene.gltf"));
+        REQUIRE(model.materials.empty());
+        REQUIRE(model.images.empty());
+        RequireDropped<Fenrir::Material>(app.test, "scene.gltf#Material0");
+        RequireDropped<Fenrir::Image>(app.test, "scene.gltf#Image0");
+        const AssetHandle<Fenrir::Material> white =
+            app.test.store.Load<Fenrir::Material>("builtin:white", AssetOwner::App()).handle;
+        const Fenrir::MaterialData* material = app.test.store.TryGet(white);
+        REQUIRE(material != nullptr);
+        REQUIRE(std::get<Fenrir::Math::Vec4>(material->overrides.at("baseColour")) == Fenrir::Math::Vec4(1.0f));
+        for (const char* name : {"Panel", "Marker"})
+        {
+            REQUIRE(FindNode(model, name).meshes[0].material == white);
+        }
+        INFO("the meshes are kept");
+        REQUIRE(app.test.store.Load<Fenrir::Mesh>("scene.gltf#Mesh0", AssetOwner::App()).Ok());
+    }
+    SECTION("images alone: the materials keep their factors, their textures left to the shader's defaults")
+    {
+        app.root.Write("scene.gltf.import.json5", Sidecar("{ keep: { images: false } }"));
+        const Fenrir::Model& model = app.Model(app.Load("scene.gltf"));
+        REQUIRE(model.materials.size() == 2);
+        RequireDropped<Fenrir::Image>(app.test, "scene.gltf#Image1");
+        const Fenrir::MaterialData* painted = app.test.store.TryGet(FindNode(model, "Panel").meshes[0].material);
+        REQUIRE(painted != nullptr);
+        REQUIRE_FALSE(painted->overrides.contains("baseColourTexture"));
+        REQUIRE(painted->overrides.contains("baseColour"));
+    }
+    SECTION("meshes: no node holds one")
+    {
+        app.root.Write("scene.gltf.import.json5", Sidecar("{ keep: { meshes: false } }"));
+        const Fenrir::Model& model = app.Model(app.Load("scene.gltf"));
+        REQUIRE(model.meshes.empty());
+        REQUIRE(std::ranges::all_of(model.nodes, [](const Fenrir::ModelNode& node) { return node.meshes.empty(); }));
+        RequireDropped<Fenrir::Mesh>(app.test, "scene.gltf#Mesh0");
+    }
+    SECTION("skins and clips: no skeleton or clip, and the skinned mesh is rigid")
+    {
+        app.root.Write("skinned.gltf.import.json5", Sidecar("{ keep: { skins: false, clips: false } }"));
+        const Fenrir::Model& model = app.Model(app.Load("skinned.gltf"));
+        REQUIRE(model.skeletons.empty());
+        REQUIRE(model.clips.empty());
+        RequireDropped<Fenrir::Skeleton>(app.test, "skinned.gltf#Skeleton0");
+        RequireDropped<Fenrir::Clip>(app.test, "skinned.gltf#Clip0");
+        const Fenrir::ModelNode& body = FindNode(model, "Body");
+        REQUIRE(body.meshes.size() == 1);
+        REQUIRE(body.meshes[0].skeleton == -1);
+        REQUIRE_FALSE(app.test.store.TryGet(body.meshes[0].mesh)->skin.has_value());
+        REQUIRE(FindNode(model, "Bone").kind == Fenrir::ModelNodeKind::Ordinary);
+    }
+}
+
+TEST_CASE("A broken sidecar applies what read, and makes the load Partial with located diagnostics",
+          "[assets][models][import-options]")
+{
+    SidecarApp app;
+    app.Copy("scene.glb");
+    const Fenrir::Math::Vec3 fileScale(2.0f, 2.0f, 2.0f);
+
+    SECTION("a value of the wrong kind keeps its default; the fields that read apply")
+    {
+        app.root.Write("scene.glb.import.json5", Sidecar("{\n    scale: \"big\",\n    keep: { images: false },\n  }"));
+        const Fenrir::LoadResult<Fenrir::Model> loaded = app.Load("scene.glb");
+        const Fenrir::Model& model = app.Model(loaded);
+        REQUIRE(loaded.Status() == Fenrir::LoadStatus::Partial);
+        REQUIRE(loaded.failedUnits.empty());
+        const Fenrir::Serialisation::Diagnostic* scale = AssetsTest::FindDiagnostic(loaded.diagnostics, "scale");
+        REQUIRE(scale != nullptr);
+        INFO("the diagnostic names the sidecar, at the value's line");
+        REQUIRE(scale->path == "scene.glb.import.json5");
+        REQUIRE(scale->line == 6);
+        REQUIRE(Near(FindNode(model, "Root").rest.scale, fileScale));
+        REQUIRE(model.images.empty());
+        INFO("a later load of the file's assets reports the same");
+        REQUIRE(app.test.store.Load<Fenrir::Mesh>("scene.glb#Mesh0", AssetOwner::App()).diagnostics ==
+                loaded.diagnostics);
+    }
+    SECTION("text that does not parse leaves every default")
+    {
+        app.root.Write("scene.glb.import.json5", "{\n  format: 1,\n  type: \"Fenrir::ModelImportOptions\",\n  data: {");
+        const Fenrir::LoadResult<Fenrir::Model> loaded = app.Load("scene.glb");
+        REQUIRE(loaded.Status() == Fenrir::LoadStatus::Partial);
+        REQUIRE_FALSE(loaded.diagnostics.empty());
+        REQUIRE(loaded.diagnostics[0].path == "scene.glb.import.json5");
+        REQUIRE(app.Model(loaded).images.size() == 2);
+        REQUIRE(Near(FindNode(app.Model(loaded), "Root").rest.scale, fileScale));
+    }
+    SECTION("an envelope of another type leaves every default")
+    {
+        app.root.Write("scene.glb.import.json5",
+                       "{ format: 1, type: \"Fenrir::ImageImportOptions\", version: 1, data: { scale: 3 } }");
+        const Fenrir::LoadResult<Fenrir::Model> loaded = app.Load("scene.glb");
+        REQUIRE(loaded.Status() == Fenrir::LoadStatus::Partial);
+        REQUIRE(AssetsTest::FindDiagnostic(loaded.diagnostics, "Fenrir::ModelImportOptions") != nullptr);
+        REQUIRE(Near(FindNode(app.Model(loaded), "Root").rest.scale, fileScale));
+    }
+    SECTION("a scale that is no positive number is read as 1")
+    {
+        app.root.Write("scene.glb.import.json5", Sidecar("{ scale: -2 }"));
+        const Fenrir::LoadResult<Fenrir::Model> loaded = app.Load("scene.glb");
+        REQUIRE(loaded.Status() == Fenrir::LoadStatus::Partial);
+        REQUIRE(AssetsTest::FindDiagnostic(loaded.diagnostics, "positive") != nullptr);
+        REQUIRE(Near(FindNode(app.Model(loaded), "Root").rest.scale, fileScale));
+    }
 }

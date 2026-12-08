@@ -1,0 +1,16 @@
+// A project file written when AssetsTest::GraphicsSettings was at version 1, when `shadowResolution` was `shadowSize`.
+{
+  format: 1,
+  type: "Fenrir::Project",
+  version: 1,
+  data: {
+    "AssetsTest::GraphicsSettings": {
+      version: 1,
+      shadowSize: 512,
+      bloom: false,
+    },
+    "Fenrir::ProjectConfig": {
+      name: "Old Game",
+    },
+  },
+}

@@ -1,0 +1,27 @@
+{
+  "package": "FenrirUI",
+  "pointerSize": 8,
+  "alignment": "natural",
+  "types": [
+    {
+      "name": "Fenrir::UISettings",
+      "category": "struct",
+      "role": "settings",
+      "doc": "The UI's switches for every root (ADR-0063: each technique is a switch), which UIConfig carries to UI::Install and a project file can set (ADR-0084).",
+      "fields": [
+        {
+          "name": "offscreenGroups",
+          "kind": "bool",
+          "default": true,
+          "doc": "Draw an element with an opacity under one and children through an offscreen group (ADR-0060), so they fade as one, an element with a `filter` through a group per function, and a text shadow with a blur through a blur group. Off, each of its boxes is drawn at its own opacity instead, overlaps showing through, filters are ignored and text shadows draw sharp."
+        },
+        {
+          "name": "antiAliasing",
+          "kind": "bool",
+          "default": true,
+          "doc": "Anti-alias every root's edges (FenrirPainter's PainterConfig::antiAliasing): shapes, borders, shadows' boxes, paths and clips fade over one pixel. Off, for a pixel-art UI, they cover a pixel or do not."
+        }
+      ]
+    }
+  ]
+}

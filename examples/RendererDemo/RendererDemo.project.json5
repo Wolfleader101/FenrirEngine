@@ -1,0 +1,21 @@
+// RendererDemo's project file (ADR-0084): each config's fields by its canonical type name, over the scaffold's code
+// defaults. fenrir_add_demo_app copies it beside the executable, and the smoke runs pass it as `--project`. A
+// `RendererDemo.project.local.json5` beside the copy overrides it for one developer; never commit one.
+{
+  format: 1,
+  type: "Fenrir::Project",
+  version: 1,
+  data: {
+    "Fenrir::ProjectConfig": {
+      name: "RendererDemo",
+    },
+    "Fenrir::WindowConfig": {
+      title: "Fenrir RendererDemo",
+    },
+    "Fenrir::RendererConfig": {
+      // Every scene's edges are smoothed by 4x MSAA, resolved in each view's Output pass. Only here: a run without
+      // --project draws without MSAA.
+      msaa: 4,
+    },
+  },
+}

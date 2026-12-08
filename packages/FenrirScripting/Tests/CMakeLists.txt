@@ -20,6 +20,7 @@ add_executable(FenrirScriptingTests
     NativeTests.cpp
     ResourceTests.cpp
     StageTests.cpp
+    ProjectFileTests.cpp
     TestExtension.cpp
     FixtureCalls.hpp
     ScriptingApp.hpp
@@ -31,6 +32,10 @@ target_include_directories(FenrirScriptingTests PRIVATE "${CMAKE_CURRENT_SOURCE_
 include("${CMAKE_CURRENT_LIST_DIR}/../../../cmake/FenrirCatch2.cmake")
 fenrir_add_catch2()
 target_link_libraries(FenrirScriptingTests PRIVATE FenrirScripting FenrirScriptingTestSupport Catch2::Catch2WithMain)
+# ScriptingConfig read from a project file through FenrirAssets's Project (ADR-0084).
+target_link_libraries(FenrirScriptingTests PRIVATE FenrirAssets)
+target_compile_definitions(FenrirScriptingTests PRIVATE
+    FENRIR_SCRIPTING_PROJECT_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/scripting.project.json5")
 # Puts nethost, the Iris bridge and the contract next to the executable, which is where Scripting looks by default.
 fenrir_deploy_scripting(FenrirScriptingTests)
 
@@ -42,7 +47,6 @@ fenrir_deploy_scripting(FenrirScriptingTests)
 add_executable(FenrirScriptingRulesTests
     Rules/ChangeBufferTests.cpp
     Rules/RegistryTableTests.cpp
-    Rules/ReloadWatcherTests.cpp
     Rules/ScriptDataTests.cpp
     Rules/QueriesTests.cpp
     Rules/GenerationLifecycleTests.cpp
@@ -58,7 +62,9 @@ add_executable(FenrirScriptingRulesTests
     TestExtension.cpp
     TestExtension.hpp
 )
-target_link_libraries(FenrirScriptingRulesTests PRIVATE FenrirScripting FenrirScriptingTestSupport Catch2::Catch2WithMain)
+# GenerationLifecycle.hpp includes FenrirCore's reload watcher, which FenrirScripting links privately.
+target_link_libraries(FenrirScriptingRulesTests PRIVATE FenrirScripting FenrirCore FenrirScriptingTestSupport
+                      Catch2::Catch2WithMain)
 target_include_directories(FenrirScriptingRulesTests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../src"
     "${CMAKE_CURRENT_SOURCE_DIR}")
 add_test(NAME FenrirScriptingRules COMMAND FenrirScriptingRulesTests --order decl)

@@ -39,6 +39,36 @@
       "byteOffset": 144,
       "byteLength": 12,
       "target": 34963
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 156,
+      "byteLength": 8
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 164,
+      "byteLength": 24
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 188,
+      "byteLength": 8
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 196,
+      "byteLength": 32
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 228,
+      "byteLength": 8
+    },
+    {
+      "buffer": 0,
+      "byteOffset": 236,
+      "byteLength": 24
     }
   ],
   "accessors": [
@@ -97,6 +127,80 @@
       "componentType": 5125,
       "count": 3,
       "type": "SCALAR"
+    },
+    {
+      "bufferView": 6,
+      "componentType": 5126,
+      "count": 2,
+      "type": "SCALAR",
+      "min": [
+        0
+      ],
+      "max": [
+        1
+      ]
+    },
+    {
+      "bufferView": 7,
+      "componentType": 5126,
+      "count": 2,
+      "type": "VEC3",
+      "min": [
+        0,
+        1,
+        0
+      ],
+      "max": [
+        0,
+        2,
+        0
+      ]
+    },
+    {
+      "bufferView": 8,
+      "componentType": 5126,
+      "count": 2,
+      "type": "SCALAR",
+      "min": [
+        0
+      ],
+      "max": [
+        1
+      ]
+    },
+    {
+      "bufferView": 9,
+      "componentType": 5126,
+      "count": 2,
+      "type": "VEC4"
+    },
+    {
+      "bufferView": 10,
+      "componentType": 5126,
+      "count": 2,
+      "type": "SCALAR",
+      "min": [
+        0
+      ],
+      "max": [
+        1
+      ]
+    },
+    {
+      "bufferView": 11,
+      "componentType": 5126,
+      "count": 2,
+      "type": "VEC3",
+      "min": [
+        0,
+        0,
+        0
+      ],
+      "max": [
+        1,
+        0,
+        0
+      ]
     }
   ],
   "meshes": [
@@ -128,17 +232,23 @@
   "skins": [
     {
       "joints": [
-        1
+        2
       ]
     }
   ],
   "nodes": [
     {
+      "name": "Stage",
+      "children": [
+        1
+      ]
+    },
+    {
       "name": "Rig",
       "children": [
-        1,
         2,
-        3
+        3,
+        4
       ]
     },
     {
@@ -159,6 +269,65 @@
       "mesh": 1
     }
   ],
+  "animations": [
+    {
+      "name": "Raise",
+      "samplers": [
+        {
+          "input": 6,
+          "output": 7,
+          "interpolation": "LINEAR"
+        }
+      ],
+      "channels": [
+        {
+          "sampler": 0,
+          "target": {
+            "node": 2,
+            "path": "translation"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Turn",
+      "samplers": [
+        {
+          "input": 8,
+          "output": 9,
+          "interpolation": "LINEAR"
+        }
+      ],
+      "channels": [
+        {
+          "sampler": 0,
+          "target": {
+            "node": 2,
+            "path": "rotation"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Slide",
+      "samplers": [
+        {
+          "input": 10,
+          "output": 11,
+          "interpolation": "LINEAR"
+        }
+      ],
+      "channels": [
+        {
+          "sampler": 0,
+          "target": {
+            "node": 0,
+            "path": "translation"
+          }
+        }
+      ]
+    }
+  ],
   "scenes": [
     {
       "nodes": [
@@ -170,7 +339,7 @@
   "buffers": [
     {
       "uri": "skinned.bin",
-      "byteLength": 156
+      "byteLength": 260
     }
   ]
 }

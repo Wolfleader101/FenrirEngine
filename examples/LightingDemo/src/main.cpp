@@ -7,7 +7,7 @@
 #include "LightingPanel.hpp"
 #include "LightingScenes.hpp"
 
-int main()
+int main(int argc, char** argv)
 {
     Fenrir::App app(std::make_unique<Fenrir::ConsoleLogger>());
 
@@ -23,6 +23,8 @@ int main()
 #endif
     config.msaa = 4;
 
+    // `--project <path>` and `--set Type.field=value` over the FENRIR_DEMO_* switches (examples/DemoScaffold/README.md).
+    config.run = FenrirDemo::DemoRunOptions::FromCommandLine(argc, argv, &config.runProblems);
     FenrirDemo::DemoScaffold demo = FenrirDemo::DemoScaffold::Install(app, std::move(config));
     LightingDemo::AddLensDirt(app);
     return demo.Run();

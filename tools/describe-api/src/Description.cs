@@ -170,6 +170,12 @@ internal sealed record FieldDescription(string Name, long? Offset, FieldType Typ
     public IReadOnlyList<string> Formerly { get; init; } = [];
 
     public FieldMetadata Metadata { get; init; } = FieldMetadata.None;
+
+    /// <summary>
+    /// Whether <c>@transient</c> marks the field: kept in its type's layout, never written to a file. A data asset's or
+    /// settings type's transient field is left out of the description instead.
+    /// </summary>
+    public bool Transient { get; init; }
 }
 
 internal sealed record EnumValue(string Name, string Value, string? Doc);
@@ -231,7 +237,8 @@ internal sealed record TaggedUnionDescription(string Name, long Size, long Align
 internal sealed record BoundComponent(string Name, long Offset, string Kind);
 
 /// <summary>
-/// A bound type: its layout and, when every value it holds is a scalar, those scalars in storage order (null otherwise).
+/// A bound type: its layout and, when every value it holds is a scalar, those scalars in storage order or the order its
+/// selection's [components] names (null otherwise).
 /// </summary>
 internal sealed record BoundTypeDescription(string Name, long Size, long Alignment, string? Doc,
                                             IReadOnlyList<BoundComponent>? Components)
