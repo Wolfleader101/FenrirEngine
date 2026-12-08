@@ -611,13 +611,13 @@ namespace
     {
         HeadlessApp headless;
         auto scripting = Scripting::Install(headless.Get(), ConfigFor(fixture));
-        // Entity's whole readable surface: its value, whether it is alive, its world transform, and None. The owner
-        // is a private field only the engine reads.
+        // Entity's whole readable surface: its value, whether it is alive, its parent, its world transform, and None.
+        // The owner is a private field only the engine reads.
         const auto members = Links<std::optional<std::string>>(scripting, "ReadableMembers");
         {
-            INFO("Entity exposes more than IsValid, None, Value and WorldTransform to scripts: " +
+            INFO("Entity exposes more than IsValid, None, Parent, Value and WorldTransform to scripts: " +
                  members.value_or("<null>"));
-            REQUIRE(members == "IsValid:Boolean,None:Entity,Value:UInt32,WorldTransform:Transform");
+            REQUIRE(members == "IsValid:Boolean,None:Entity,Parent:Entity,Value:UInt32,WorldTransform:Transform");
         }
     }
 

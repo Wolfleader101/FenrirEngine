@@ -119,8 +119,8 @@ namespace ScriptingDemo
         }
 
         /**
-         * @brief The legacy editor's hierarchy, where the showcase's changing names were seen: each box's and
-         * spark's Name in world text above it, this frame.
+         * @brief The legacy editor's hierarchy, where the showcase's changing names were seen: each box's, spark's and
+         * the Rider's Name in world text above it, this frame.
          */
         void ShowNames(Fenrir::App& app)
         {
@@ -134,7 +134,7 @@ namespace ScriptingDemo
             entities.ForEach<Fenrir::Name>([&](auto handle, Fenrir::Name& name) {
                 const std::string_view text = name.Get();
                 const bool box = text.starts_with("Box ");
-                if (!box && !text.starts_with("Spark "))
+                if (!box && !text.starts_with("Spark ") && !text.starts_with("Rider "))
                 {
                     return;
                 }
@@ -179,9 +179,8 @@ namespace ScriptingDemo
                          "reverse the boxes.",
                  // The help's rows, the keys of the Razor panel's switches.
                  .keys = scene.keyRows,
-                 .done = [](Fenrir::App& app) {
-                     return app.GetResource<Fenrir::Keyboard>().JustPressed(Fenrir::Key::R);
-                 }},
+                 .done =
+                     [](Fenrir::App& app) { return app.GetResource<Fenrir::Keyboard>().JustPressed(Fenrir::Key::R); }},
                 {.title = "A Razor panel",
                  .text = "The Spin (Razor) section is a Razor component in C#, mounted into the scene's demo slot. "
                          "Rebuild ScriptingDemoDeployScripts while the demo runs: the scripts reload, the panel "

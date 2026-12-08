@@ -32,6 +32,8 @@ namespace Fenrir::Generated
             Fenrir::NativeFunction::Make<&Fenrir::ScriptingNatives::EntityIsValid>("Fenrir.Scripting.Native.EntityIsValid"),
             Fenrir::NativeFunction::Make<&Fenrir::ZeroingOutputs<&Fenrir::ScriptingNatives::EntityWorldTransform, 3>::Call>("Fenrir.Scripting.Native.EntityWorldTransform"),
             Fenrir::NativeFunction::Make<&Fenrir::ScriptingNatives::EntitySetWorldTransform>("Fenrir.Scripting.Native.EntitySetWorldTransform"),
+            Fenrir::NativeFunction::Make<&Fenrir::ZeroingOutputs<&Fenrir::ScriptingNatives::EntityParent, 3>::Call>("Fenrir.Scripting.Native.EntityParent"),
+            Fenrir::NativeFunction::Make<&Fenrir::ScriptingNatives::EntitySetParent>("Fenrir.Scripting.Native.EntitySetParent", Fenrir::ChangeError::NotActive),
             Fenrir::NativeFunction::Make<&Fenrir::ScriptingNatives::ComponentIdOf>("Fenrir.Scripting.Native.ComponentIdOf", static_cast<std::int32_t>(Fenrir::RegistryError::NotRegistered)),
             Fenrir::NativeFunction::Make<&Fenrir::ScriptingNatives::RegisterScriptComponent>("Fenrir.Scripting.Native.RegisterScriptComponent"),
             Fenrir::NativeFunction::Make<&Fenrir::ScriptingNatives::RegistryGeneration>("Fenrir.Scripting.Native.RegistryGeneration"),

@@ -31,6 +31,16 @@ public readonly partial struct Entity
     public bool TrySetWorldTransform(Transform world) => Native.EntitySetWorldTransform(in this, in world);
 
     /// <summary>
+    /// The entity's parent, read at once (so a re-parent this system recorded is not seen until it returns).
+    /// </summary>
+    /// <param name="parent">
+    /// The parent, owned by the active scene's list; no entity (C#'s Entity.None) when the entity has none, or when its
+    /// parent was destroyed, since C++ destroys a parent without its children and leaves them a link to it.
+    /// </param>
+    /// <returns>False when the entity is not alive.</returns>
+    public bool TryGetParent(out Entity parent) => Native.EntityParent(in this, out parent);
+
+    /// <summary>
     /// A new entity, alive and usable at once; it gets its engine components when changes play back.
     /// </summary>
     /// <remarks>

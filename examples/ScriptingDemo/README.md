@@ -26,6 +26,7 @@ above it, and each spark's where it is.
 | Both boxes turn about the Y axis. `R` reverses them, and `[` and `]` slow them down and speed them up. | A **component defined in C#** (`Spin`, nothing registered anywhere); a C# **system** that **queries** an engine component (`Transform`) together with it and writes the engine's memory directly. How they turn is one `SpinDial`, another C# component. | `Spin.cs`, `Controls.cs` |
 | The demo panel's "Spin (Razor)" section: a Reversed toggle, a logarithmic Speed range and a readout of the sparks alive, styled like the C++ rows. | **A Razor panel in a demo slot**: `ShowcasePanel.razor`, built from the demo UI kit's shared Razor components (`examples/DemoScaffold/README.md`, "C# scenes"), mounted into the slot Showcase asks for (`razorPanel`) by a C# system, from `OnCreate` and again on each entry. It reads and writes the `SpinDial` through `Context`, so the panel and the keys agree. | `ShowcasePanel.razor`, `ShowcasePanelSetup.cs` |
 | Box 2 bobs up and down, and its name above it keeps changing (`Box 2 (bob phase 3.75)`). | **A component shared between C++ and C#**: `Bob` is declared in C++, mirrored in C# with `[NativeComponent]`, and checked field by field at load. C++ sets how it looks, C# animates it and writes `Phase`, and a C++ system reads `Phase` back into the entity's `Name`. One copy of the data, nothing converted. | `Bobbing.cs`, `Showcase.cpp` |
+| A small box, the Rider, sits beside Box 2 and follows it, bobbing up and down with it and turning about it as it spins; the name `Rider (child of Box 2)` floats above it. | **Parenting from C#**: a model spawned from C# is put under Box 2 by setting `Entity.Parent`, which keeps where it is in the world. The re-parent is a structural change, landing when the system returns, and the log says `The Rider follows Box 2: C# parented it under the box, keeping where it was.` once its `Parent` reads Box 2. | `Riding.cs`, `Showcase.cpp` |
 | `R: reversed the spin.` in the log when you press R. | **An event from C++ to C#**: FenrirInput's C++ `KeyEvent`, read from C# unchanged (`Fenrir.Input.KeyEvent`). | `Controls.cs` |
 | Press `Space`: five `Spark N` names appear in a row above the boxes and vanish a couple of seconds later. | **Creating and destroying entities from C#**, giving them components and names, and **changes landing between systems** (the `Dresser` sees the sparks the `Spawner` made a moment before, the `Reaper`'s destroys never disturb its own loop). | `Sparks.cs` |
 | `C++ saw a burst of 5 sparks sent from C#.` | **An event from C# to C++**: `Burst` is one queue read by both languages. | `Controls.cs`, `Sparks.cs`, `Showcase.cpp` |
@@ -88,8 +89,8 @@ See "Hot reload" in `packages/FenrirScripting/README.md`. Smoke runs turn hot re
 CTest runs `ScriptingDemo-Smoke-null` and `ScriptingDemo-Smoke-opengl`, as for every demo app, and
 `ScriptingDemo-Showcase-null` and `ScriptingDemo-Showcase-opengl`: 900 frames of Showcase with R, Space, G and ]
 pressed, which pass only if the log has the lines above (the spin, `Bob.Phase` read by C++, the key event, the burst, a
-burnt-out spark, the Razor panel mounted in its slot, `]: the spin's speed is x1.50.` and the culling switch with its
-count; `cmake/CheckShowcaseLog.cmake`).
+burnt-out spark, the Razor panel mounted in its slot, `]: the spin's speed is x1.50.`, the Rider parented under Box 2
+and the culling switch with its count; `cmake/CheckShowcaseLog.cmake`).
 
 ## Hand checks
 
@@ -107,6 +108,9 @@ On OpenGL:
   F1 again shows them and logs `Help: ...` lines.
 - The upper box bobs up and down, and the name above it, `Box 2 (bob phase …)`, counts up as it does; the log
   says `C++ read Bob.Phase = …, which C# wrote into the same component.` once.
+- A small box, the Rider, sits two units to the side of the upper box with `Rider (child of Box 2)` above it, and
+  moves with it: it bobs up and down in step and circles the upper box as that box turns. The log says `The Rider
+  follows Box 2: C# parented it under the box, keeping where it was.` once, and again each time Showcase is entered.
 - R reverses both spins, and the log says `R: reversed the spin.`; R again turns them back.
 - The demo panel shows a "Spin (Razor)" section after the Showcase section, laid out and styled like the C++
   sections: a Reversed checkbox, a Speed slider with `1.00` beside it, and Sparks alive `0`; the log says

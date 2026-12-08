@@ -183,6 +183,74 @@
       ]
     },
     {
+      "name": "EntityParent",
+      "namespace": "Fenrir::ScriptingNatives",
+      "source": "../src/Bindings.cpp",
+      "state": "Fenrir::Detail::EngineContext",
+      "doc": "The entity's parent, read at once (so a re-parent this system recorded is not seen until it returns).",
+      "facade": "Entity.TryGetParent",
+      "returns": {
+        "type": "bool",
+        "kind": "bool",
+        "doc": "False when the entity is not alive."
+      },
+      "parameters": [
+        {
+          "name": "entity",
+          "type": "const Fenrir::Entity*",
+          "kind": "pointer",
+          "pointee": "Fenrir::Entity",
+          "pointeeKind": "struct",
+          "const": true
+        },
+        {
+          "name": "parent",
+          "type": "Fenrir::Entity*",
+          "kind": "pointer",
+          "pointee": "Fenrir::Entity",
+          "pointeeKind": "struct",
+          "output": true,
+          "doc": "The parent, owned by the active scene's list; no entity (C#'s Entity.None) when the entity has none, or when its parent was destroyed, since C++ destroys a parent without its children and leaves them a link to it."
+        }
+      ]
+    },
+    {
+      "name": "EntitySetParent",
+      "namespace": "Fenrir::ScriptingNatives",
+      "source": "../src/Bindings.cpp",
+      "state": "Fenrir::Detail::EngineContext",
+      "doc": "Records re-parenting the entity under `parent`, or unparenting it when `parent` is no entity, for playback with the other structural changes, in the order recorded. It keeps the entity's world transform at playback, or with `keepWorldTransform` false its Transform, relative to the new parent.\n\nA parent the active scene does not hold (another scene's entity, or one not alive) is refused with a logged error, recording nothing; so, at playback, is a parent that is the entity itself or one of its descendants.",
+      "notRunning": "Fenrir::ChangeError::NotActive",
+      "returns": {
+        "type": "Fenrir::ChangeError",
+        "kind": "enum",
+        "doc": "None when recorded or refused for its parent, EntityNotAlive when the entity is not alive, or NotActive when scripting is not running."
+      },
+      "parameters": [
+        {
+          "name": "entity",
+          "type": "const Fenrir::Entity*",
+          "kind": "pointer",
+          "pointee": "Fenrir::Entity",
+          "pointeeKind": "struct",
+          "const": true
+        },
+        {
+          "name": "parent",
+          "type": "const Fenrir::Entity*",
+          "kind": "pointer",
+          "pointee": "Fenrir::Entity",
+          "pointeeKind": "struct",
+          "const": true
+        },
+        {
+          "name": "keepWorldTransform",
+          "type": "bool",
+          "kind": "bool"
+        }
+      ]
+    },
+    {
       "name": "ComponentIdOf",
       "namespace": "Fenrir::ScriptingNatives",
       "source": "../src/Bindings.cpp",
