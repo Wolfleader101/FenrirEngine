@@ -7,7 +7,9 @@ Spec: [C# reach: parenting, scenes, the app, C# resources and mesh positions](..
 **Blocked by:** None (can start immediately)
 **Touches:** `GLOSSARY.md`, `packages/FenrirApp/`
 
-**Status:** ready-for-agent
+**Status:** wontfix
+
+Moved to the serialisation csharp spec (the user, 2026-12-14): this is now `.scratch/fenrir-serialisation-csharp/issues/12-scene-requests-in-the-app.md (creation stays immediate there)`, built on `fenrir-serialisation-csharp`. PR #443 is closed.
 
 Runs off the base, beside the scripting stack; 05 builds on it.
 
