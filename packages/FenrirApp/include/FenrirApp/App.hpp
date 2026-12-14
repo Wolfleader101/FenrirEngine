@@ -608,7 +608,8 @@ namespace Fenrir
         /**
          * @brief Runs one frame as if `deltaTime` seconds had passed: adds it to the accumulator and runs the fixed
          * step as many times as that covers. Reads no clock, so a test can drive the app deterministically. The first
-         * frame (from here or from Run) runs the PreInit, Init and PostInit phases first; later frames do not.
+         * frame (from here or from Run) runs the PreInit, Init and PostInit phases first; later frames do not. After
+         * its last phase, a frame applies the scene requests made so far (RequestChangeActiveScene).
          */
         void RunFrame(double deltaTime);
 
@@ -680,28 +681,62 @@ namespace Fenrir
 
         Scene& GetActiveScene();
 
+        /**
+         * @brief Makes the scene called `name` active at once. A name that does not exist is refused with a logged
+         * error. From a system, prefer RequestChangeActiveScene, so no later system in the frame sees the change.
+         */
         void ChangeActiveScene(const std::string& name);
 
+        /**
+         * @brief Makes an inactive scene called `name` at once. From a sequential system it is safe mid-frame: no
+         * system runs on an inactive scene, and a pass over every scene (ForEachScene) that is running does not reach
+         * it. Not from a system the scheduler runs in parallel, whose neighbours may be reading the scenes.
+         */
         Scene& CreateScene(const std::string& name);
 
         /**
-         * @brief Destroys the scene with this name. Other scenes stay where they are, and the active scene stays
-         * active. Destroying the active scene is refused with a logged error: change the active scene first.
+         * @brief Destroys the scene with this name at once. Other scenes stay where they are, and the active scene
+         * stays active. Destroying the active scene is refused with a logged error: change the active scene first.
+         * From a system, prefer RequestDestroyScene, so no later system in the frame sees the scene vanish.
          */
         void DestroyScene(const std::string& name);
 
         Scene& GetScene(const std::string& name);
 
         /**
+         * @brief A scene request to make the scene called `name` active. Scene requests wait, and are applied at the
+         * end of the frame, after its last phase, in the order made, so no system sees the active scene change
+         * mid-frame. Each is checked at its turn: a name that does not exist then is refused with a logged error, as
+         * ChangeActiveScene refuses it, and the requests after it still apply. One made outside a frame, or while the
+         * requests are being applied, waits for the end of the next frame; one made in the Exit phase is never
+         * applied. From a system the scheduler runs in parallel, a request is held until the system's batch has run,
+         * as an event is, so parallel systems' requests arrive in the order the systems were registered.
+         */
+        void RequestChangeActiveScene(std::string name);
+
+        /**
+         * @brief A scene request (see RequestChangeActiveScene) to destroy the scene called `name`. At its turn, the
+         * active scene or a name that does not exist is refused with a logged error, as DestroyScene refuses them. So
+         * a restart (create a scene, request it active, request the old one destroyed) succeeds in one frame, because
+         * the activate lands first.
+         */
+        void RequestDestroyScene(std::string name);
+
+        /**
          * @brief Calls `func(Scene&)` for every scene, active or not. For code that must reach all the entities there
-         * are (a component type that stops existing), not for per-frame work.
+         * are (a component type that stops existing), not for per-frame work. A scene `func` creates is not visited;
+         * `func` must not destroy a scene (request it instead).
          */
         template <typename Func>
         void ForEachScene(Func&& func)
         {
-            for (const std::unique_ptr<Scene>& scene : m_scenes)
+            // By index over the count at the start: a scene created by `func` grows the vector, which would leave a
+            // range-for's iterators dangling.
+            const std::size_t count = m_scenes.size();
+            for (std::size_t i = 0; i < count; ++i)
             {
-                func(*scene);
+                assert(m_scenes.size() >= count && "App::ForEachScene: a scene was destroyed during the pass");
+                func(*m_scenes[i]);
             }
         }
 
@@ -719,6 +754,22 @@ namespace Fenrir
         // references to a scene stay valid.
         std::vector<std::unique_ptr<Scene>> m_scenes;
         size_t activeSceneIndex = 0;
+
+        // A scene request made and not yet applied.
+        struct SceneRequest
+        {
+            enum class Kind
+            {
+                ChangeActive,
+                Destroy
+            };
+            Kind kind;
+            std::string name;
+        };
+        // The scene requests not yet applied, in the order made; applied at the end of the frame.
+        std::vector<SceneRequest> m_sceneRequests;
+        // Guards m_sceneRequests: a request may come from any thread, held or not.
+        std::mutex m_sceneRequestsMutex;
 
         // Guards the maps of queues below (not the queues): parallel systems look queues up and create them.
         mutable std::mutex m_eventQueuesMutex;
@@ -753,6 +804,15 @@ namespace Fenrir
 
         /** @brief Swaps every event queue's buffers if a tick ran since the last swap. */
         void UpdateEvents();
+
+        /** @brief The index in m_scenes of the scene called `name`, or none. */
+        [[nodiscard]] std::optional<std::size_t> FindScene(std::string_view name) const;
+
+        /** @brief Queues a scene request, or holds it until a parallel system's batch has run. */
+        void AddSceneRequest(SceneRequest request);
+
+        /** @brief Applies the scene requests made so far, in the order made, and empties the queue. */
+        void ApplySceneRequests();
 
         /**
          * @brief Get the Event Queue object

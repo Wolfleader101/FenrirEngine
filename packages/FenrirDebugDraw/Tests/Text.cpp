@@ -87,6 +87,32 @@ TEST_CASE("A scene made after Install gets a DebugDraw at the start of the next 
     REQUIRE(later.GetResource<DebugDraw>() != nullptr);
 }
 
+TEST_CASE("A scene created from a system and requested active has a DebugDraw by the time it is active",
+          "[debugdraw][scenes]")
+{
+    TestApp test;
+    Fenrir::Scene* made = nullptr;
+    test.app.AddSequentialSystem(SchedulePriority::Update, [&made](Fenrir::App& running) {
+        if (made != nullptr)
+        {
+            running.GetActiveScene().GetResource<DebugDraw>()->Line(Vec3(0.0f), Vec3(1.0f), Colour::Red);
+            return;
+        }
+        made = &running.CreateScene("Level");
+        running.RequestChangeActiveScene("Level");
+    });
+    test.WatchRender();
+
+    test.FrameWithNoTick();
+    INFO("the requested scene was not active at the end of the frame that made it");
+    REQUIRE(&test.app.GetActiveScene() == made);
+    const Fenrir::DebugBatches& seen = test.FrameWithNoTick();
+    INFO("the scene was not given a DebugDraw before the next frame's systems ran on it");
+    REQUIRE(made->GetResource<DebugDraw>() != nullptr);
+    INFO("a line drawn on the new active scene did not reach its Render");
+    REQUIRE(seen.lines.size() == 1);
+}
+
 TEST_CASE("Destroying the owner removes every scene's DebugDraw", "[debugdraw][scenes]")
 {
     TestApp test;

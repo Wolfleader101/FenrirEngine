@@ -48,7 +48,6 @@ namespace Fenrir
          * runs on the main thread.
          */
         Render,
-        // CreateScene,
         // LastUpdate,
         Exit
     };
