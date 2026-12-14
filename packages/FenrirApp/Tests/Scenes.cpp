@@ -91,6 +91,29 @@ TEST_CASE("Creating scenes leaves other scenes and their entities where they wer
     REQUIRE(errors->empty());
 }
 
+TEST_CASE("HasScene says whether a scene of that name exists, without logging", "[app][scenes]")
+{
+    auto errors = std::make_shared<std::vector<std::string>>();
+    App app(std::make_unique<RecordingLogger>(errors));
+    app.CreateScene("Level");
+    app.ChangeActiveScene("Level");
+
+    INFO("HasScene did not find the scene the app starts with");
+    REQUIRE(app.HasScene("Default"));
+    INFO("HasScene did not find a created scene");
+    REQUIRE(app.HasScene("Level"));
+    INFO("HasScene found a scene that was never made");
+    REQUIRE_FALSE(app.HasScene("Missing"));
+    INFO("HasScene matched a name by prefix");
+    REQUIRE_FALSE(app.HasScene("Lev"));
+
+    app.DestroyScene("Default");
+    INFO("HasScene still found a destroyed scene");
+    REQUIRE_FALSE(app.HasScene("Default"));
+    INFO("HasScene logged an error for a missing name");
+    REQUIRE(errors->empty());
+}
+
 TEST_CASE("Destroying a scene before the active one keeps the same scene active", "[app][scenes]")
 {
     auto errors = std::make_shared<std::vector<std::string>>();

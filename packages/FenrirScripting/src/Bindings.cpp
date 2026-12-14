@@ -90,9 +90,7 @@ namespace Fenrir::ScriptingNatives
             app.Logger()->Error("Scenes.Create: a scene needs a name");
             return false;
         }
-        bool taken = false;
-        app.ForEachScene([&](const Scene& scene) { taken = taken || scene.GetName() == wanted; });
-        if (taken)
+        if (app.HasScene(wanted))
         {
             app.Logger()->Error("Scenes.Create: a scene called {} already exists", wanted);
             return false;

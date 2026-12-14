@@ -329,6 +329,11 @@ namespace Fenrir
         return std::nullopt;
     }
 
+    bool App::HasScene(std::string_view name) const
+    {
+        return FindScene(name).has_value();
+    }
+
     void App::ChangeActiveScene(const std::string& name)
     {
         if (const std::optional<std::size_t> index = FindScene(name))

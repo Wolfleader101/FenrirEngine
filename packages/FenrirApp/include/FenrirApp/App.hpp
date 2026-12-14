@@ -701,6 +701,12 @@ namespace Fenrir
          */
         void DestroyScene(const std::string& name);
 
+        /**
+         * @brief Whether a scene called `name` exists, active or not. Logs nothing, so a caller can refuse a name that
+         * is taken (CreateScene does not) or check one before GetScene.
+         */
+        [[nodiscard]] bool HasScene(std::string_view name) const;
+
         Scene& GetScene(const std::string& name);
 
         /**
