@@ -7,7 +7,9 @@ Spec: [C# reach: parenting, scenes, the app, C# resources and mesh positions](..
 **Blocked by:** 04
 **Touches:** `packages/FenrirScripting/src/`, `packages/FenrirScripting/api/`, `packages/FenrirScripting/Managed/Fenrir.Scripting/`, `packages/FenrirScripting/Tests/`, and, where they set up per-scene state only at install, `packages/FenrirPhysics/src/`, `packages/FenrirRenderer/src/Facade/`, `packages/FenrirUI/src/`, `packages/FenrirSkeleton/src/`, `packages/FenrirDebugDraw/src/`
 
-**Status:** ready-for-agent
+**Status:** wontfix
+
+Moved to the serialisation csharp spec (the user, 2026-12-14): this is now `.scratch/fenrir-serialisation-csharp/issues/13-the-scenes-facade.md`, built on `fenrir-serialisation-csharp`. PR #443 is closed.
 
 Stacked on 03, and on 04's branch merged in.
 

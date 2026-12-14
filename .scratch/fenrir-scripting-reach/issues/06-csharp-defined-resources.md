@@ -9,7 +9,7 @@ Spec: [C# reach: parenting, scenes, the app, C# resources and mesh positions](..
 
 **Status:** ready-for-agent
 
-Stacked on 05 (top of the stack).
+Stacked on 03 (05 moved to the serialisation csharp spec, 2026-12-14).
 
 - [ ] Tests: a scene resource and an app resource admitted from the fixture and read and written through `Resources`.
 - [ ] A test: a non-blittable resource struct is refused at admission with an error naming it.

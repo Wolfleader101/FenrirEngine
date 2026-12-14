@@ -52,7 +52,7 @@ It builds on the types, format, data-assets and scenes specs. All four are built
 - **FenrirScripting:** the `ComponentTable` and `EventTable`, `ScriptComponents.Report<T>`, `ScriptReport`, and `ScriptData::Admit` and `Forget`. These are all or nothing.
 
 **What must land first.**
-- **The scripting-reach spec** (`.scratch/fenrir-scripting-reach/spec.md`, integration branch `fenrir-scripting-reach`): its `Scenes` facade must be on main before tickets 09 and 10 start. Its other tickets don't block this spec.
+- Nothing outside this spec. Scene requests and the `Scenes` facade, once the scripting-reach spec's tickets 04 and 05, are this spec's tickets 12 and 13 (the user, 2026-12-14).
 
 **The build.**
 - It is configured with `FENRIR_ENABLE_SCRIPTING` on, as every scripting ticket is.
@@ -232,7 +232,12 @@ Where each part lives (ADR-0083):
 
 - **Doors named as in C++** (ADR-0079, ADR-0080, ADR-0082), each a `@facade Assets.<Name>` native.
   - The natives reach the App through the native guard's context, and the active scene through the App.
-  - They sit beside the scripting-reach spec's `Scenes` facade, which creates, activates and destroys scenes by name.
+  - They sit beside the `Scenes` facade (tickets 12 and 13), in FenrirScripting's own bindings:
+    - `Scenes.Create(name)` makes an inactive scene at once, as `LoadScene` and `CopyScene` do;
+    - `Scenes.SetActive(name)` and `Scenes.Destroy(name)` are **scene requests**, queued in the App and applied at the end of the frame, after every phase, in the order made; C++ may use them too, and its immediate calls stay;
+    - `Scenes.Active` names the active scene;
+    - destroying the active scene is refused at its turn, so a restart (create, activate, destroy the old) lands in one frame;
+    - every package sets up its per-scene state for a scene made this way as for one made at start.
 - **Synchronous doors**, which build a scene that is not active:
   - **`LoadScene(path, name) -> ScriptSceneLoadResult`** creates and fills a scene named `name`. The caller activates it through `Scenes.SetActive(name)`.
   - **`CopyScene(name) -> bool`** copies the active scene under `name`.
@@ -304,9 +309,11 @@ The tests use the scripting fixtures' seams, with no window.
 | 06 | Iris.Bindings emits data asset classes and codecs for `data-asset` role types, maps their handles, and extends the defaults test | 04 |
 | 07 | The tree natives, `Load<T>` routing, the generation cache, `TryGet<T>`, `Replace<T>`, `Add<T>` and `Save`, with the fixture's C# type extending a C++ one | 02, 05, 06 |
 | 08 | A script reload rematerialises from kept trees: FenrirAssets' V2 fixture with a changed shape and a moved version | 07 |
-| 09 | The C# scene doors: `LoadScene`, `CopyScene`, both `SaveScene`s, and a deferred `LoadSceneInto`, with the `Script*` result structs | 03, 08 |
+| 09 | The C# scene doors: `LoadScene`, `CopyScene`, both `SaveScene`s, and a deferred `LoadSceneInto`, with the `Script*` result structs | 03, 08, 13 |
 | 10 | Deferred `Instantiate` and `Unpack`, `ScriptInstanceResult`, and a public `AssetStore::FindInInstance` with its native | 09 |
 | 11 | FenrirScripting's README and Fenrir.Assets' docs, and ScriptingDemo loading a C# data asset and a scene from C# | 08, 10 |
+| 12 | Scene requests in the app: activate and destroy applied at the end of the frame, with creation staying immediate | — |
+| 13 | The `Scenes` facade: `Create` at once, `SetActive` and `Destroy` by request, `Active`, and per-scene state for scenes made after install | 12 |
 
 How the tickets stack:
 - **01** touches FenrirTypes and FenrirSerialisation, and goes first.
@@ -315,7 +322,8 @@ How the tickets stack:
 - **06** touches only `packages/Iris/Tools/Iris.Bindings/`. It runs off 04, beside 05.
 - **07, 09 and 10** touch `packages/FenrirAssets/Scripting/`: its `AssetsScripting.cpp`, binding configuration and fixture.
   - 07 and 08 go first (the user, 2026-11-30): 07 is cut once 02, 05 and 06 are in the base, and 08 stacks on it.
-  - 09 and 10 stack on 08 once the scripting-reach spec's `Scenes` facade is on main, 10 on 09.
+  - 09 and 10 stack on 08 with 13 merged in, 10 on 09.
+- **12** touches only `packages/FenrirApp/` and `GLOSSARY.md`, and runs off the base now. **13** stacks on it, in `packages/FenrirScripting/` and the packages with per-scene state.
 - **11** is last.
 
 ## Out of scope
@@ -326,7 +334,7 @@ How the tickets stack:
   - the envelope, the store's typed doors, references, the move tool, the `AssetSource` seam and hot reload;
   - scene files, `EntityId`, `Instance`, the scene doors in C++ and the scene patch.
 - **The dev-time spec's:** the project file, `Project::Load` and import sidecars.
-- **The scripting-reach spec's:** the `Scenes` facade, C#-defined scene and app resources, `App.Stop`, parenting and mesh positions.
+- **The scripting-reach spec's:** C#-defined scene and app resources, `App.Stop`, parenting and mesh positions.
 - **Left out on purpose:**
   - `Edit` from C#;
   - describing C#-defined resources for scene files;
@@ -349,7 +357,8 @@ How the tickets stack:
 - **Removal** (the user, 2026-11-28). `TypeRegistry::Unregister` and upgrader removal are added, so `Forget` undoes admission and a reload can change a type's shape. The store refuses to drop a type that live records hold.
 - **A C# subtype read from C++** (the user, 2026-11-28). The store keeps a materialised struct of a C# type's C++ base, refreshed on `Replace` and reload, so C++ `TryGet<Base>` and `Edit<Base>` keep working. An `Edit` is folded back into the tree.
 - **Deferral** (the user, 2026-11-28). `LoadSceneInto`, `Instantiate` and `Unpack` from C# build in a scratch scene and replay through the change buffer, as `Renderer.SpawnModel` does (ADR-0029). `LoadScene` and `CopyScene` stay synchronous, since they build a scene that is not active.
-- **Scenes from C#** (the user, 2026-11-28). The scripting-reach spec's `Scenes` facade lands first. `LoadScene` from C# creates a named scene that `Scenes.SetActive` activates, and this spec adds no switching door of its own.
+- **Scenes from C#** (the user, 2026-11-28; amended 2026-12-14). `LoadScene` from C# creates a named scene that `Scenes.SetActive` activates. The `Scenes` facade and the App's scene requests moved here from the scripting-reach spec (its tickets 04 and 05; PR #443 closed), so this spec no longer waits on another effort.
+- **Create now, switch later** (the user, 2026-12-14). `Scenes.Create`, `LoadScene` and `CopyScene` make an inactive scene at once, which is safe mid-frame since no system runs on it, and lets `LoadScene` return its counts. Only activating and destroying are scene requests. A restart uses a fresh name, or destroys first and recreates in a later frame. The requests are the App's, usable from C++ (the user, 2026-12-14).
 - **`FindInInstance`** (the user, 2026-11-28). It becomes a public `AssetStore` door, rather than the `InstanceResult` map being crossed.
 - **Result structs.** These are new flat `ScriptSceneLoadResult`, `ScriptSceneSaveResult` and `ScriptInstanceResult` types, since the C++ results hold vectors, maps and a `Scene*`. They carry status and counts, but not the roots list or the diagnostics.
 - **The fixed-string forms.** `[FixedString]` takes both a `fixed byte` buffer and an `[InlineArray]` byte struct, since mirrors use either. Component offsets are measured at run time.
