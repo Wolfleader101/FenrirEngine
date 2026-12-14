@@ -26,6 +26,33 @@ internal static unsafe partial class Native
     [NativeFunction]
     public static partial float TimeTickRate();
 
+    /// <summary>Makes an inactive scene called `name` at once (App::CreateScene).</summary>
+    /// <returns>Whether it was made: false, with an error logged, for no name or a name a scene already has.</returns>
+    [NativeFunction]
+    public static partial bool ScenesCreate(ReadOnlySpan<char> name);
+
+    /// <summary>
+    /// Requests the scene called `name` active at the end of the frame (App::RequestChangeActiveScene). A name that
+    /// does not exist then is refused with a logged error, and the requests after it still apply.
+    /// </summary>
+    [NativeFunction]
+    public static partial void ScenesSetActive(ReadOnlySpan<char> name);
+
+    /// <summary>
+    /// Requests the scene called `name` destroyed at the end of the frame (App::RequestDestroyScene). The active scene,
+    /// or a name that does not exist, is refused then with a logged error; so a restart (create, request it active,
+    /// request the old one destroyed) lands in one frame, because the activate is applied first.
+    /// </summary>
+    [NativeFunction]
+    public static partial void ScenesDestroy(ReadOnlySpan<char> name);
+
+    /// <summary>Writes the active scene's name into `name`, as much as fits.</summary>
+    /// <returns>
+    /// The name's whole length in chars, so a result larger than the span says how large a span would hold it.
+    /// </returns>
+    [NativeFunction]
+    public static partial int ScenesActive(Span<char> name);
+
     /// <summary>Whether the entity is alive in the active scene.</summary>
     /// <param name="entity">The entity; one another scene's list owns is not alive here.</param>
     [NativeFunction]

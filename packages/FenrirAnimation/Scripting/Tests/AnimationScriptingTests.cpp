@@ -145,3 +145,34 @@ TEST_CASE("Bone masks made and edited from C# are the store's", "[animation][scr
     CHECK(test.Call<bool>(AnimatingType, "ClearMask", mask.index, mask.generation));
     CHECK(test.assets.Store().TryGet(mask)->entries.empty());
 }
+
+TEST_CASE("Playback started from C# in a scene made from C# after install plays there, as C++ reads it",
+          "[animation][scripting][scenes]")
+{
+    AnimationScriptingApp test;
+    test.Frame();
+    {
+        INFO("Scenes.Create did not make the scene");
+        REQUIRE(test.Call<bool>("Fenrir.AnimationScriptFixture.SceneSwitch", "CreateAndActivate",
+                                std::string_view("Level")));
+    }
+    test.Frame();
+    Scene& level = test.Get().GetScene("Level");
+    REQUIRE(&test.Get().GetActiveScene() == &level);
+
+    const SpawnedFixture fixture = SpawnFixture(test);
+    test.Call<void>(AnimatingType, "Play", fixture.skeleton.GetId(), fixture.clip.index, fixture.clip.generation, 0.0f);
+    test.ApplyChanges();
+    REQUIRE(fixture.skeleton.HasComponent<Animator>());
+    test.Run(10);
+
+    {
+        INFO("The playback in the scene made from C# did not run");
+        CHECK(test.Call<int>(AnimatingType, "PlaybackState", fixture.skeleton.GetId()) ==
+              static_cast<int>(PoseState::Ready));
+        CHECK(Animation::Playback(level, fixture.skeleton).time > 0.0);
+    }
+    INFO("C# and C++ do not agree on the playback time in the scene made from C#");
+    CHECK(test.Call<double>(AnimatingType, "PlaybackTime", fixture.skeleton.GetId()) ==
+          Catch::Approx(Animation::Playback(level, fixture.skeleton).time));
+}

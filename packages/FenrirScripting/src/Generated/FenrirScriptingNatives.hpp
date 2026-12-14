@@ -19,6 +19,10 @@ namespace Fenrir::ScriptingNatives
     void Log(const Fenrir::CallContext&, Fenrir::Detail::EngineContext&, std::int32_t level, std::string_view text);
     float TimeDeltaTime(const Fenrir::CallContext&, Fenrir::Detail::EngineContext&);
     float TimeTickRate(const Fenrir::CallContext&, Fenrir::Detail::EngineContext&);
+    bool ScenesCreate(const Fenrir::CallContext&, Fenrir::Detail::EngineContext&, std::string_view name);
+    void ScenesSetActive(const Fenrir::CallContext&, Fenrir::Detail::EngineContext&, std::string_view name);
+    void ScenesDestroy(const Fenrir::CallContext&, Fenrir::Detail::EngineContext&, std::string_view name);
+    std::int32_t ScenesActive(const Fenrir::CallContext&, Fenrir::Detail::EngineContext&, char16_t* name, std::int32_t capacity);
     bool EntityIsValid(const Fenrir::CallContext&, Fenrir::Detail::EngineContext&, const Fenrir::Entity* entity);
     bool EntityWorldTransform(const Fenrir::CallContext&, Fenrir::Detail::EngineContext&, const Fenrir::Entity* entity, Fenrir::Transform* world);
     bool EntitySetWorldTransform(const Fenrir::CallContext&, Fenrir::Detail::EngineContext&, const Fenrir::Entity* entity, const Fenrir::Transform* world);

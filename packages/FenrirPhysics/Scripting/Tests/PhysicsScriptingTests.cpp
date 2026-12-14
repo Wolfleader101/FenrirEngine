@@ -35,6 +35,7 @@
 #include "FenrirPhysics/Events.hpp"
 #include "FenrirPhysics/Joints.hpp"
 #include "FenrirPhysics/Physics.hpp"
+#include "FenrirPhysics/PhysicsWorld.hpp"
 #include "FenrirPhysics/Vehicles.hpp"
 #include "FenrirPhysicsScripting/PhysicsScripting.hpp"
 #include "FenrirScripting/Scripting.hpp"
@@ -91,6 +92,40 @@ namespace
         return body.GetId();
     }
 } // namespace
+
+TEST_CASE("A scene made from C# after install gets its physics world when it has bodies, and they fall",
+          "[physics][scripting][scenes]")
+{
+    PhysicsScriptingApp test;
+    test.Run(2);
+    {
+        INFO("Scenes.Create did not make the scene");
+        REQUIRE(
+            test.Call<bool>("Fenrir.PhysicsScriptFixture.SceneSwitch", "CreateAndActivate", std::string_view("Level")));
+    }
+    test.Frame();
+    Scene& level = test.Get().GetScene("Level");
+    {
+        INFO("The requested scene was not active after the frame");
+        REQUIRE(&test.Get().GetActiveScene() == &level);
+    }
+    const std::uint32_t entity = test.Place(Math::Vec3(0.0f, 10.0f, 0.0f));
+    test.Call<void>(BodiesType, "MakeFallingSphere", entity, 0.25f);
+    test.ApplyChanges();
+    test.Run(30);
+    {
+        INFO("The scene made from C# has no physics world");
+        REQUIRE(PhysicsWorld::Of(level) != nullptr);
+    }
+    {
+        INFO("Default, with no bodies, was given a physics world");
+        REQUIRE(PhysicsWorld::Of(test.Get().GetScene("Default")) == nullptr);
+    }
+    const float height = test.Call<float>(BodiesType, "Height", entity);
+    INFO("The body in the scene made from C# did not fall about 1.2 m in half a second: C# reads it at " << height);
+    REQUIRE(height < 9.0f);
+    REQUIRE(height > 8.5f);
+}
 
 TEST_CASE("An impulse from C# changes a body's velocity by impulse over mass", "[physics][scripting]")
 {

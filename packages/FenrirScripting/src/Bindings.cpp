@@ -70,6 +70,67 @@ namespace Fenrir::ScriptingNatives
         return static_cast<float>(context.GetApp().GetTime().tickRate);
     }
 
+    // The Scenes facade (the serialisation csharp spec's "Scenes from C#"): a scene is made at once and inactive, so it
+    // can be filled and requested active in the same frame; activating and destroying one are the App's scene requests,
+    // applied at the end of the frame, in the order made, so no later system sees the scenes change mid-frame. Script
+    // systems are sequential, so Create is safe from one. Every package keeps its scene state lazily, on the active
+    // scene, so a scene made here gets it as one made at start does.
+
+    /**
+     * @brief Makes an inactive scene called `name` at once (App::CreateScene).
+     * @return Whether it was made: false, with an error logged, for no name or a name a scene already has.
+     * @facade Scenes.Create
+     */
+    bool ScenesCreate(const CallContext& context, Detail::EngineContext&, std::string_view name)
+    {
+        App& app = context.GetApp();
+        const std::string wanted(name);
+        if (wanted.empty())
+        {
+            app.Logger()->Error("Scenes.Create: a scene needs a name");
+            return false;
+        }
+        bool taken = false;
+        app.ForEachScene([&](const Scene& scene) { taken = taken || scene.GetName() == wanted; });
+        if (taken)
+        {
+            app.Logger()->Error("Scenes.Create: a scene called {} already exists", wanted);
+            return false;
+        }
+        app.CreateScene(wanted);
+        return true;
+    }
+
+    /**
+     * @brief Requests the scene called `name` active at the end of the frame (App::RequestChangeActiveScene). A name
+     * that does not exist then is refused with a logged error, and the requests after it still apply.
+     * @facade Scenes.SetActive
+     */
+    void ScenesSetActive(const CallContext& context, Detail::EngineContext&, std::string_view name)
+    {
+        context.GetApp().RequestChangeActiveScene(std::string(name));
+    }
+
+    /**
+     * @brief Requests the scene called `name` destroyed at the end of the frame (App::RequestDestroyScene). The active
+     * scene, or a name that does not exist, is refused then with a logged error; so a restart (create, request it
+     * active, request the old one destroyed) lands in one frame, because the activate is applied first.
+     * @facade Scenes.Destroy
+     */
+    void ScenesDestroy(const CallContext& context, Detail::EngineContext&, std::string_view name)
+    {
+        context.GetApp().RequestDestroyScene(std::string(name));
+    }
+
+    /**
+     * @brief Writes the active scene's name into `name`, as much as fits.
+     * @return The name's whole length in chars, so a result larger than the span says how large a span would hold it.
+     */
+    std::int32_t ScenesActive(const CallContext& context, Detail::EngineContext&, char16_t* name, std::int32_t capacity)
+    {
+        return WriteText(name, capacity, Utf8ToUtf16(context.GetApp().GetActiveScene().GetName()));
+    }
+
     /**
      * @brief Whether the entity is alive in the active scene.
      * @param entity The entity; one another scene's list owns is not alive here.

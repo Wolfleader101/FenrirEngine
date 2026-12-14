@@ -13,6 +13,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <string_view>
 
 #include "FenrirAssets/AssetStore.hpp"
 #include "FenrirAssets/Model.hpp"
@@ -301,4 +302,35 @@ TEST_CASE("Skeletons.SpawnModel from C# spawns the model with its skeleton's Ske
     };
     visit(test.Entities().GetEntity(root));
     CHECK(ready == 1);
+}
+
+TEST_CASE("A skeleton in a scene made from C# after install is posed there, and C# reads its bones",
+          "[skeleton][scripting][scenes]")
+{
+    SkeletonScriptingApp test;
+    test.Frame();
+    {
+        INFO("Scenes.Create did not make the scene");
+        REQUIRE(test.Call<bool>("Fenrir.SkeletonScriptFixture.SceneSwitch", "CreateAndActivate",
+                                std::string_view("Level")));
+    }
+    test.Frame();
+    Scene& level = test.Get().GetScene("Level");
+    REQUIRE(&Active(test) == &level);
+
+    // A skeleton entity as a game makes one, with no call that sets the scene's poses up ahead of the frame.
+    Entity skeleton = test.Entities().CreateEntity();
+    skeleton.GetComponent<Transform>().pos = Math::Vec3(0.0f, 2.0f, 0.0f);
+    skeleton.AddComponent<SkeletonPose>(SkeletonPose{test.AddChain(), PoseTiming::Frame});
+    test.Frame();
+
+    const std::uint32_t id = skeleton.GetId();
+    const auto render = static_cast<int>(PoseKind::Render);
+    {
+        INFO("The skeleton in the scene made from C# was not posed");
+        REQUIRE(test.Call<int>(ReadsType, "PoseState", id) == static_cast<int>(PoseState::Ready));
+    }
+    INFO("C# and C++ do not agree on the tip's world matrix in the scene made from C#");
+    CHECK(test.Call<float>(ReadsType, "WorldY", id, Tip, render) ==
+          Catch::Approx(TranslationY(Skeletons::GetBoneWorldMatrix(level, skeleton, Tip))));
 }
