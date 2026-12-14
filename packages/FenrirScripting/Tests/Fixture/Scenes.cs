@@ -20,9 +20,6 @@ public static class SceneCalls
 
     public static string Active() => Scenes.Active;
 
-    // A long name, so Active has to ask again with more room.
-    public static string LongName() => new('s', 300);
-
     public static void Restart(string from, string to)
     {
         RestartFrom = from;

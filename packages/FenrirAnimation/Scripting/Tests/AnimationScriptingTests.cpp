@@ -158,21 +158,30 @@ TEST_CASE("Playback started from C# in a scene made from C# after install plays 
     }
     test.Frame();
     Scene& level = test.Get().GetScene("Level");
-    REQUIRE(&test.Get().GetActiveScene() == &level);
+    {
+        INFO("The requested scene was not active after the frame");
+        REQUIRE(&test.Get().GetActiveScene() == &level);
+    }
 
     const SpawnedFixture fixture = SpawnFixture(test);
     test.Call<void>(AnimatingType, "Play", fixture.skeleton.GetId(), fixture.clip.index, fixture.clip.generation, 0.0f);
     test.ApplyChanges();
-    REQUIRE(fixture.skeleton.HasComponent<Animator>());
+    {
+        INFO("C#'s Play did not give the skeleton an Animator");
+        REQUIRE(fixture.skeleton.HasComponent<Animator>());
+    }
     test.Run(10);
 
     {
         INFO("The playback in the scene made from C# did not run");
-        CHECK(test.Call<int>(AnimatingType, "PlaybackState", fixture.skeleton.GetId()) ==
-              static_cast<int>(PoseState::Ready));
-        CHECK(Animation::Playback(level, fixture.skeleton).time > 0.0);
+        REQUIRE(test.Call<int>(AnimatingType, "PlaybackState", fixture.skeleton.GetId()) ==
+                static_cast<int>(PoseState::Ready));
+    }
+    {
+        INFO("The playback in the scene made from C# did not advance");
+        REQUIRE(Animation::Playback(level, fixture.skeleton).time > 0.0);
     }
     INFO("C# and C++ do not agree on the playback time in the scene made from C#");
-    CHECK(test.Call<double>(AnimatingType, "PlaybackTime", fixture.skeleton.GetId()) ==
-          Catch::Approx(Animation::Playback(level, fixture.skeleton).time));
+    REQUIRE(test.Call<double>(AnimatingType, "PlaybackTime", fixture.skeleton.GetId()) ==
+            Catch::Approx(Animation::Playback(level, fixture.skeleton).time));
 }

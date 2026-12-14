@@ -1,6 +1,7 @@
-// Scenes from C# (the Scenes facade): Create makes an inactive scene at once, SetActive and Destroy are scene requests
-// applied at the end of the frame in the order made, a restart lands in one frame, the active scene cannot be
-// destroyed, bad names are logged errors, Active names the active scene, and script systems run against it.
+// Scenes from C# (the Scenes facade): Create makes an inactive scene at once and refuses a taken name or none,
+// SetActive and Destroy are scene requests applied at the end of the frame in the order made, a restart lands in one
+// frame, script systems then run against the new scene, the active scene cannot be destroyed, names that do not exist
+// are refused, and Active names the active scene.
 
 #include "FixtureCalls.hpp"
 #include "HeadlessApp.hpp"
@@ -9,6 +10,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <cstddef>
+#include <initializer_list>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -26,19 +28,29 @@ namespace
     constexpr const char* SceneCallsType = "Fenrir.ScriptFixture.SceneCalls";
 
     template <typename Result, typename... Args>
-    Result Scenes(Scripting& scripting, const char* method, Args... arguments)
+    Result SceneCall(Scripting& scripting, const char* method, Args... arguments)
     {
         return CallIn<Result>(SceneCallsType, scripting, method, arguments...);
     }
 
     bool Create(Scripting& scripting, std::string_view name)
     {
-        return Scenes<bool>(scripting, "Create", name);
+        return SceneCall<bool>(scripting, "Create", name);
+    }
+
+    void SetActive(Scripting& scripting, std::string_view name)
+    {
+        SceneCall<void>(scripting, "SetActive", name);
+    }
+
+    void Destroy(Scripting& scripting, std::string_view name)
+    {
+        SceneCall<void>(scripting, "Destroy", name);
     }
 
     std::string Active(Scripting& scripting)
     {
-        return Scenes<std::optional<std::string>>(scripting, "Active").value_or("<null>");
+        return SceneCall<std::optional<std::string>>(scripting, "Active").value_or("<null>");
     }
 
     std::vector<std::string> SceneNames(App& app)
@@ -48,7 +60,7 @@ namespace
         return names;
     }
 
-    std::size_t Errors(const HeadlessApp& headless)
+    std::size_t ErrorCount(const HeadlessApp& headless)
     {
         std::size_t count = 0;
         for (const LoggedMessage& message : headless.Logger().Messages())
@@ -58,199 +70,224 @@ namespace
         return count;
     }
 
-    void CreateMakesAnInactiveSceneAtOnce()
+    // An app running the fixture, with scenes made from C# by name before any frame.
+    struct SceneApp
     {
+        explicit SceneApp(std::initializer_list<std::string_view> made = {})
+            : scripting(Scripting::Install(headless.Get(), ConfigFor(fixture)))
+        {
+            {
+                INFO("The fixture did not load");
+                REQUIRE(scripting.HasScripts());
+            }
+            for (const std::string_view name : made)
+            {
+                INFO("Scenes.Create did not make " << name);
+                REQUIRE(Create(scripting, name));
+            }
+        }
+
+        void Frame()
+        {
+            headless.Get().RunFrame(HeadlessApp::FrameDelta);
+        }
+
         HeadlessApp headless;
-        auto scripting = Scripting::Install(headless.Get(), ConfigFor(fixture));
-        {
-            INFO("The fixture did not load");
-            REQUIRE(scripting.HasScripts());
-        }
-        {
-            INFO("Create did not say it made the scene");
-            REQUIRE(Create(scripting, "Level"));
-        }
-        {
-            INFO("The scene was not there at once, before any frame");
-            REQUIRE(SceneNames(headless.Get()) == std::vector<std::string>{"Default", "Level"});
-        }
-        {
-            INFO("Creating a scene made it active");
-            REQUIRE(Active(scripting) == "Default");
-            REQUIRE(&headless.Get().GetActiveScene() == &headless.Get().GetScene("Default"));
-        }
-        headless.Get().RunFrame(HeadlessApp::FrameDelta);
-        {
-            INFO("A frame made the created scene active");
-            REQUIRE(Active(scripting) == "Default");
-        }
-        {
-            INFO("Creating a scene logged an error");
-            REQUIRE(Errors(headless) == 0);
-        }
-    }
-
-    void CreateRefusesANameThatExistsOrNoName()
-    {
-        HeadlessApp headless;
-        auto scripting = Scripting::Install(headless.Get(), ConfigFor(fixture));
-        REQUIRE(Create(scripting, "Level"));
-        {
-            INFO("Create made a second scene called Level");
-            REQUIRE_FALSE(Create(scripting, "Level"));
-            REQUIRE_FALSE(Create(scripting, "Default"));
-            REQUIRE(SceneNames(headless.Get()) == std::vector<std::string>{"Default", "Level"});
-        }
-        {
-            INFO("A name that exists was not a logged error naming it");
-            REQUIRE(headless.Logger().Contains(LogLevel::Error, "Level"));
-            REQUIRE(headless.Logger().Contains(LogLevel::Error, "Default"));
-        }
-        {
-            INFO("Create made a scene with no name, or did not log it");
-            REQUIRE_FALSE(Create(scripting, ""));
-            REQUIRE(SceneNames(headless.Get()).size() == 2);
-            REQUIRE(Errors(headless) == 3);
-        }
-    }
-
-    void SetActiveAndDestroyLandAtTheEndOfTheFrameInOrder()
-    {
-        HeadlessApp headless;
-        App& app = headless.Get();
-        auto scripting = Scripting::Install(app, ConfigFor(fixture));
-        REQUIRE(Create(scripting, "Title"));
-        REQUIRE(Create(scripting, "Level"));
-        // Destroying Default is allowed only because Title is made active first.
-        Scenes<void>(scripting, "SetActive", std::string_view("Title"));
-        Scenes<void>(scripting, "Destroy", std::string_view("Default"));
-        Scenes<void>(scripting, "SetActive", std::string_view("Level"));
-        {
-            INFO("A request changed the scenes before the end of a frame");
-            REQUIRE(Active(scripting) == "Default");
-            REQUIRE(SceneNames(app) == std::vector<std::string>{"Default", "Title", "Level"});
-        }
-        app.RunFrame(HeadlessApp::FrameDelta);
-        {
-            INFO("The requests were not applied at the end of the frame, in the order made");
-            REQUIRE(Active(scripting) == "Level");
-            REQUIRE(SceneNames(app) == std::vector<std::string>{"Title", "Level"});
-        }
-        {
-            INFO("Applying the requests logged an error");
-            REQUIRE(Errors(headless) == 0);
-        }
-    }
-
-    void ARestartFromAScriptSystemLandsInOneFrame()
-    {
-        HeadlessApp headless;
-        App& app = headless.Get();
-        auto scripting = Scripting::Install(app, ConfigFor(fixture));
-        Scenes<void>(scripting, "Watch");
-        Scenes<void>(scripting, "Restart", std::string_view("Default"), std::string_view("Level 2"));
-
-        app.RunFrame(HeadlessApp::FrameDelta);
-        {
-            INFO("The restart's create, activate and destroy did not land in one frame");
-            REQUIRE(SceneNames(app) == std::vector<std::string>{"Level 2"});
-            REQUIRE(Active(scripting) == "Level 2");
-            REQUIRE(Errors(headless) == 0);
-        }
-
-        // The system runs against the new active scene, and a script component lands there.
-        Scenes<void>(scripting, "MakeVelocity");
-        ScriptingProbe::ApplyChanges(scripting);
-        app.RunFrame(HeadlessApp::FrameDelta);
-        {
-            INFO("The system did not run against the scene active at its frame, or the restart was seen mid-frame");
-            REQUIRE(Scenes<std::optional<std::string>>(scripting, "SeenDump").value_or("?") ==
-                    "Default=0,created=True,still=Default,Level 2=1");
-        }
-        {
-            INFO("The script component was not stored in the new scene");
-            REQUIRE(app.GetActiveScene().GetEntityList().Count(scripting.FindComponent(VelocityName)->type) == 1);
-        }
-    }
-
-    void DestroyingTheActiveSceneAndBadNamesAreRefusedAtTheirTurn()
-    {
-        HeadlessApp headless;
-        App& app = headless.Get();
-        auto scripting = Scripting::Install(app, ConfigFor(fixture));
-        REQUIRE(Create(scripting, "Level"));
-        Scenes<void>(scripting, "Destroy", std::string_view("Default"));
-        Scenes<void>(scripting, "SetActive", std::string_view("Missing"));
-        Scenes<void>(scripting, "Destroy", std::string_view("Missing"));
-        Scenes<void>(scripting, "SetActive", std::string_view("Level"));
-        app.RunFrame(HeadlessApp::FrameDelta);
-        {
-            INFO("The active scene was destroyed, or a refused request stopped the ones after it");
-            REQUIRE(SceneNames(app) == std::vector<std::string>{"Default", "Level"});
-            REQUIRE(Active(scripting) == "Level");
-        }
-        {
-            INFO("Each refused request was not a logged error");
-            REQUIRE(Errors(headless) == 3);
-            REQUIRE(headless.Logger().Contains(LogLevel::Error, "Default is active"));
-            REQUIRE(headless.Logger().Contains(LogLevel::Error, "Missing"));
-        }
-    }
-
-    void ActiveNamesTheActiveScene()
-    {
-        HeadlessApp headless;
-        App& app = headless.Get();
-        auto scripting = Scripting::Install(app, ConfigFor(fixture));
-        {
-            INFO("Active did not name the scene active at install");
-            REQUIRE(Active(scripting) == "Default");
-        }
-        app.ChangeActiveScene(app.CreateScene("From C++").GetName());
-        {
-            INFO("Active did not follow a change made from C++");
-            REQUIRE(Active(scripting) == "From C++");
-        }
-        const std::string longName = Scenes<std::optional<std::string>>(scripting, "LongName").value_or("");
-        REQUIRE(longName.size() == 300);
-        REQUIRE(Create(scripting, longName));
-        Scenes<void>(scripting, "SetActive", std::string_view(longName));
-        app.RunFrame(HeadlessApp::FrameDelta);
-        {
-            INFO("Active cut a long name short");
-            REQUIRE(Active(scripting) == longName);
-        }
-    }
+        Scripting scripting;
+    };
 } // namespace
 
 TEST_CASE("Scenes.Create makes an inactive scene at once", "[scripting][scenes]")
 {
-    CreateMakesAnInactiveSceneAtOnce();
+    SceneApp test;
+    {
+        INFO("Create did not say it made the scene");
+        REQUIRE(Create(test.scripting, "Level"));
+    }
+    {
+        INFO("The scene was not there at once, before any frame");
+        REQUIRE(SceneNames(test.headless.Get()) == std::vector<std::string>{"Default", "Level"});
+    }
+    {
+        INFO("Creating a scene made it active");
+        REQUIRE(Active(test.scripting) == "Default");
+    }
+    test.Frame();
+    {
+        INFO("A frame made the created scene active");
+        REQUIRE(Active(test.scripting) == "Default");
+    }
+    {
+        INFO("Creating a scene logged an error");
+        REQUIRE(ErrorCount(test.headless) == 0);
+    }
 }
 
-TEST_CASE("Scenes.Create refuses a name that exists, and no name", "[scripting][scenes]")
+TEST_CASE("Scenes.Create refuses a name a scene has, or no name, with a logged error", "[scripting][scenes]")
 {
-    CreateRefusesANameThatExistsOrNoName();
+    SceneApp test({"Level"});
+    {
+        INFO("Create made a second scene called Level");
+        REQUIRE_FALSE(Create(test.scripting, "Level"));
+    }
+    {
+        INFO("Create made a second scene called Default");
+        REQUIRE_FALSE(Create(test.scripting, "Default"));
+    }
+    {
+        INFO("Create made a scene with no name");
+        REQUIRE_FALSE(Create(test.scripting, ""));
+    }
+    {
+        INFO("A refused Create left a scene behind");
+        REQUIRE(SceneNames(test.headless.Get()) == std::vector<std::string>{"Default", "Level"});
+    }
+    {
+        INFO("Each refused Create was not one logged error");
+        REQUIRE(ErrorCount(test.headless) == 3);
+    }
+    {
+        INFO("The error for a taken name did not name it");
+        REQUIRE(test.headless.Logger().Contains(LogLevel::Error, "called Level already exists"));
+    }
 }
 
 TEST_CASE("Scenes.SetActive and Scenes.Destroy land at the end of the frame in the order made", "[scripting][scenes]")
 {
-    SetActiveAndDestroyLandAtTheEndOfTheFrameInOrder();
+    SceneApp test({"Title", "Level"});
+    // Destroying Default is allowed only because Title is made active first.
+    SetActive(test.scripting, "Title");
+    Destroy(test.scripting, "Default");
+    SetActive(test.scripting, "Level");
+    {
+        INFO("A request changed the active scene before the end of a frame");
+        REQUIRE(Active(test.scripting) == "Default");
+    }
+    {
+        INFO("A request destroyed a scene before the end of a frame");
+        REQUIRE(SceneNames(test.headless.Get()) == std::vector<std::string>{"Default", "Title", "Level"});
+    }
+    test.Frame();
+    {
+        INFO("The activates were not applied at the end of the frame, in the order made");
+        REQUIRE(Active(test.scripting) == "Level");
+    }
+    {
+        INFO("The destroy was not applied after the activate before it");
+        REQUIRE(SceneNames(test.headless.Get()) == std::vector<std::string>{"Title", "Level"});
+    }
+    {
+        INFO("Applying the requests logged an error");
+        REQUIRE(ErrorCount(test.headless) == 0);
+    }
 }
 
-TEST_CASE("a restart from a script system lands in one frame, and systems then run against the new scene",
+TEST_CASE("A restart from a script system lands in one frame, unseen by the system that made it", "[scripting][scenes]")
+{
+    SceneApp test;
+    SceneCall<void>(test.scripting, "Watch");
+    SceneCall<void>(test.scripting, "Restart", std::string_view("Default"), std::string_view("Level 2"));
+    test.Frame();
+    {
+        INFO("The restart's create, activate and destroy did not leave only the new scene");
+        REQUIRE(SceneNames(test.headless.Get()) == std::vector<std::string>{"Level 2"});
+    }
+    {
+        INFO("The new scene was not active after the frame");
+        REQUIRE(Active(test.scripting) == "Level 2");
+    }
+    {
+        INFO("The system saw its own requests applied mid-frame, or Create failed");
+        REQUIRE(SceneCall<std::optional<std::string>>(test.scripting, "SeenDump").value_or("?") ==
+                "Default=0,created=True,still=Default");
+    }
+    {
+        INFO("The restart logged an error");
+        REQUIRE(ErrorCount(test.headless) == 0);
+    }
+}
+
+TEST_CASE("After a scene change, script systems query the new active scene, where script components are stored",
           "[scripting][scenes]")
 {
-    ARestartFromAScriptSystemLandsInOneFrame();
+    SceneApp test({"Level"});
+    SetActive(test.scripting, "Level");
+    test.Frame();
+    SceneCall<void>(test.scripting, "Watch");
+    SceneCall<void>(test.scripting, "MakeVelocity");
+    ScriptingProbe::ApplyChanges(test.scripting);
+    test.Frame();
+    {
+        INFO("The system did not query the scene made active from C#");
+        REQUIRE(SceneCall<std::optional<std::string>>(test.scripting, "SeenDump").value_or("?") == "Level=1");
+    }
+    {
+        INFO("The script component was not stored in the scene made from C#");
+        REQUIRE(test.headless.Get().GetScene("Level").GetEntityList().Count(
+                    test.scripting.FindComponent(VelocityName)->type) == 1);
+    }
 }
 
-TEST_CASE("destroying the active scene and bad names are refused at their turn, with logged errors",
+TEST_CASE("A request to destroy the active scene is refused at its turn, and the requests after it still apply",
           "[scripting][scenes]")
 {
-    DestroyingTheActiveSceneAndBadNamesAreRefusedAtTheirTurn();
+    SceneApp test({"Level"});
+    Destroy(test.scripting, "Default");
+    SetActive(test.scripting, "Level");
+    test.Frame();
+    {
+        INFO("The active scene was destroyed");
+        REQUIRE(SceneNames(test.headless.Get()) == std::vector<std::string>{"Default", "Level"});
+    }
+    {
+        INFO("The refused destroy stopped the activate after it");
+        REQUIRE(Active(test.scripting) == "Level");
+    }
+    {
+        INFO("The refused destroy was not a logged error");
+        REQUIRE(test.headless.Logger().Contains(LogLevel::Error, "Default is active"));
+    }
 }
 
-TEST_CASE("Scenes.Active names the active scene", "[scripting][scenes]")
+TEST_CASE("Requests naming a scene that does not exist are refused with logged errors", "[scripting][scenes]")
 {
-    ActiveNamesTheActiveScene();
+    SceneApp test;
+    SetActive(test.scripting, "Missing");
+    Destroy(test.scripting, "Missing");
+    test.Frame();
+    {
+        INFO("A request for a missing scene changed the scenes");
+        REQUIRE(SceneNames(test.headless.Get()) == std::vector<std::string>{"Default"});
+    }
+    {
+        INFO("Each request for a missing scene was not one logged error");
+        REQUIRE(ErrorCount(test.headless) == 2);
+    }
+}
+
+TEST_CASE("Scenes.Active names the active scene, whoever changed it and however long its name", "[scripting][scenes]")
+{
+    SceneApp test;
+    App& app = test.headless.Get();
+    {
+        INFO("Active did not name the scene active at install");
+        REQUIRE(Active(test.scripting) == "Default");
+    }
+    app.ChangeActiveScene(app.CreateScene("From C++").GetName());
+    {
+        INFO("Active did not follow a change made from C++");
+        REQUIRE(Active(test.scripting) == "From C++");
+    }
+    // Longer than the first buffer Active reads into, so it has to ask again with room.
+    const std::string longName(300, 's');
+    {
+        INFO("Scenes.Create did not make the scene with the long name");
+        REQUIRE(Create(test.scripting, longName));
+    }
+    SetActive(test.scripting, longName);
+    test.Frame();
+    {
+        INFO("Active cut a long name short");
+        REQUIRE(Active(test.scripting) == longName);
+    }
 }

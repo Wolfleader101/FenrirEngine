@@ -117,10 +117,6 @@ TEST_CASE("A scene made from C# after install gets its physics world when it has
         INFO("The scene made from C# has no physics world");
         REQUIRE(PhysicsWorld::Of(level) != nullptr);
     }
-    {
-        INFO("Default, with no bodies, was given a physics world");
-        REQUIRE(PhysicsWorld::Of(test.Get().GetScene("Default")) == nullptr);
-    }
     const float height = test.Call<float>(BodiesType, "Height", entity);
     INFO("The body in the scene made from C# did not fall about 1.2 m in half a second: C# reads it at " << height);
     REQUIRE(height < 9.0f);

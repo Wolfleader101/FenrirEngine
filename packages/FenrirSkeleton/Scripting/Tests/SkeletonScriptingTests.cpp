@@ -316,7 +316,10 @@ TEST_CASE("A skeleton in a scene made from C# after install is posed there, and 
     }
     test.Frame();
     Scene& level = test.Get().GetScene("Level");
-    REQUIRE(&Active(test) == &level);
+    {
+        INFO("The requested scene was not active after the frame");
+        REQUIRE(&Active(test) == &level);
+    }
 
     // A skeleton entity as a game makes one, with no call that sets the scene's poses up ahead of the frame.
     Entity skeleton = test.Entities().CreateEntity();
@@ -331,6 +334,6 @@ TEST_CASE("A skeleton in a scene made from C# after install is posed there, and 
         REQUIRE(test.Call<int>(ReadsType, "PoseState", id) == static_cast<int>(PoseState::Ready));
     }
     INFO("C# and C++ do not agree on the tip's world matrix in the scene made from C#");
-    CHECK(test.Call<float>(ReadsType, "WorldY", id, Tip, render) ==
-          Catch::Approx(TranslationY(Skeletons::GetBoneWorldMatrix(level, skeleton, Tip))));
+    REQUIRE(test.Call<float>(ReadsType, "WorldY", id, Tip, render) ==
+            Catch::Approx(TranslationY(Skeletons::GetBoneWorldMatrix(level, skeleton, Tip))));
 }

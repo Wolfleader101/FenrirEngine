@@ -150,7 +150,10 @@ TEST_CASE("A scene made from C# after install has a DebugDraw once active, and a
     }
     test.Frame();
     Scene& level = test.Get().GetScene("Level");
-    REQUIRE(&test.Get().GetActiveScene() == &level);
+    {
+        INFO("The requested scene was not active after the frame");
+        REQUIRE(&test.Get().GetActiveScene() == &level);
+    }
     {
         INFO("The scene made from C# had no DebugDraw by the time it was active");
         REQUIRE(level.GetResource<DebugDraw>() != nullptr);

@@ -113,7 +113,10 @@ TEST_CASE("An asset C# adds for a scene made from C# ends when C# destroys that 
         REQUIRE(test.Call<bool>("AssetsScriptFixture.SceneSwitch", "CreateAndActivate", std::string_view("Level")));
     }
     test.Frame();
-    REQUIRE(test.Get().GetActiveScene().GetName() == "Level");
+    {
+        INFO("The requested scene was not active after the frame");
+        REQUIRE(test.Get().GetActiveScene().GetName() == "Level");
+    }
     const auto forScene = HandleFrom<Mesh>(test.Call<std::uint64_t>(AssetCallsType, "AddTriangle", sceneOwner));
     {
         INFO("C# did not add the mesh for the scene it made");
@@ -126,7 +129,10 @@ TEST_CASE("An asset C# adds for a scene made from C# ends when C# destroys that 
         REQUIRE(test.Store().IsValid(forScene));
     }
     test.Frame();
+    {
+        INFO("The scene made from C# was not destroyed by request");
+        REQUIRE(test.Get().GetActiveScene().GetName() == "Default");
+    }
     INFO("The mesh added for the scene made from C# outlived the scene");
-    REQUIRE_FALSE(test.Get().GetActiveScene().GetName() == "Level");
     REQUIRE_FALSE(test.Store().IsValid(forScene));
 }

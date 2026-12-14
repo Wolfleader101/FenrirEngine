@@ -17,7 +17,7 @@ namespace Fenrir.Scripting;
 /// </remarks>
 public static partial class Scenes
 {
-    /// <summary>The active scene's name; empty when scripting is not running.</summary>
+    /// <summary>The active scene's name: the scene every system, query and structural change works on.</summary>
     public static string Active
     {
         get
