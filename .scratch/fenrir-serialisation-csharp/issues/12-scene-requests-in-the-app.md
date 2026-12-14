@@ -15,9 +15,9 @@
 
 **Status:** ready-for-agent
 
-- [ ] FenrirApp tests: requests made during a frame take effect after its last phase, in the order made.
-- [ ] A restart (create, request activate, request destroy of the old scene) in one frame leaves only the new scene, active.
-- [ ] Requesting to destroy the active scene is refused with an error at its turn; unknown names are errors at their turn; later requests still apply.
-- [ ] A scene created from inside a system exists at once, is not active, and has each package's per-scene setup.
-- [ ] The immediate C++ calls behave as before.
-- [ ] GLOSSARY.md gains *Scene request*: a request to make a scene active or destroy it, applied at the end of the frame.
+- [x] FenrirApp tests: requests made during a frame take effect after its last phase, in the order made.
+- [x] A restart (create, request activate, request destroy of the old scene) in one frame leaves only the new scene, active.
+- [x] Requesting to destroy the active scene is refused with an error at its turn; unknown names are errors at their turn; later requests still apply.
+- [x] A scene created from inside a system exists at once, is not active, and has each package's per-scene setup.
+- [x] The immediate C++ calls behave as before.
+- [x] GLOSSARY.md gains *Scene request*: a request to make a scene active or destroy it, applied at the end of the frame.
