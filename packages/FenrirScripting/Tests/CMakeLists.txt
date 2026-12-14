@@ -21,6 +21,7 @@ add_executable(FenrirScriptingTests
     ResourceTests.cpp
     StageTests.cpp
     DataAssetTests.cpp
+    SceneTests.cpp
     TestExtension.cpp
     FixtureCalls.hpp
     ScriptingApp.hpp

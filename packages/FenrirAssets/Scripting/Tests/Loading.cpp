@@ -103,3 +103,36 @@ TEST_CASE("An asset C# adds for the scene ends with the active scene; one for th
     REQUIRE_FALSE(test.Store().IsValid(forScene));
     REQUIRE(test.Store().IsValid(forApp));
 }
+
+TEST_CASE("An asset C# adds for a scene made from C# ends when C# destroys that scene by request",
+          "[assets][scripting][scenes]")
+{
+    AssetsScriptingApp test;
+    {
+        INFO("Scenes.Create did not make the scene");
+        REQUIRE(test.Call<bool>("AssetsScriptFixture.SceneSwitch", "CreateAndActivate", std::string_view("Level")));
+    }
+    test.Frame();
+    {
+        INFO("The requested scene was not active after the frame");
+        REQUIRE(test.Get().GetActiveScene().GetName() == "Level");
+    }
+    const auto forScene = HandleFrom<Mesh>(test.Call<std::uint64_t>(AssetCallsType, "AddTriangle", sceneOwner));
+    {
+        INFO("C# did not add the mesh for the scene it made");
+        REQUIRE(test.Store().IsValid(forScene));
+    }
+    test.Call<void>("AssetsScriptFixture.SceneSwitch", "SwitchAndDestroy", std::string_view("Default"),
+                    std::string_view("Level"));
+    {
+        INFO("The scene's mesh ended before the destroy request was applied");
+        REQUIRE(test.Store().IsValid(forScene));
+    }
+    test.Frame();
+    {
+        INFO("The scene made from C# was not destroyed by request");
+        REQUIRE(test.Get().GetActiveScene().GetName() == "Default");
+    }
+    INFO("The mesh added for the scene made from C# outlived the scene");
+    REQUIRE_FALSE(test.Store().IsValid(forScene));
+}

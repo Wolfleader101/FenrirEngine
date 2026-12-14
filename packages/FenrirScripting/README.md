@@ -24,7 +24,7 @@ logged as an error and the app runs without scripts (`HasScripts()` is false).
   in `ScriptingConfig::bridgeDirectory`. In CMake, call `fenrir_deploy_scripting(<target> [EXTENSIONS <Pkg>...])` on
   the executable, naming the package extensions it adds, whose contracts go beside it too.
 - **The contract.** `Fenrir.Scripting` (`Managed/Fenrir.Scripting`) is the C# API scripts compile against: `Entity`,
-  `Log` and `Time` so far. `Scripting::Install` always shares it with Iris, as one copy in the default load context
+  `Log`, `Time` and `Scenes` so far. `Scripting::Install` always shares it with Iris, as one copy in the default load context
   that is never reloaded, so its types have one identity across every load and reload of the script assembly. A
   script project references it with `<Private>false</Private>` (compile against it, do not copy it). The version is
   part of the contract: a script built against a newer minor than the host's fails to load.
@@ -535,6 +535,28 @@ full name; a contract gives the names as constants. Everything else about the sy
 - **Found at build time.** `[StageSystem]` with an empty stage name is FENRIR0015; a class with both `[System]` and
   `[StageSystem]` is FENRIR0016.
 
+## Scenes
+
+```csharp
+// A restart, in one frame: a fresh scene, made at once, then two scene requests applied at the end of the frame.
+Scenes.Create("Level 2");
+Scenes.SetActive("Level 2");
+Scenes.Destroy(Scenes.Active);
+```
+
+`Scenes` names the App's scenes, as `App::CreateScene`, `RequestChangeActiveScene` and `RequestDestroyScene` do in C++.
+
+- **Create is immediate.** `Scenes.Create(name)` makes an inactive scene at once and returns `true`. No system runs on an
+  inactive scene, so making one mid-frame is safe. A name a scene already has, or no name, is a logged error and `false`.
+- **SetActive and Destroy are scene requests** (GLOSSARY.md). They wait until the end of the frame, after every phase,
+  and are applied in the order made, so no later system in the frame sees the scenes change. Each is checked at its
+  turn: a name that does not exist, or the active scene to destroy, is refused with a logged error, and the requests
+  after it still apply. So the restart above works: the activate lands before the destroy.
+- **`Scenes.Active`** names the active scene, which every system, query and structural change works on.
+- **Per-scene state.** Every engine package sets up what it keeps per scene lazily, on the active scene (physics's world,
+  skeleton poses, animators, the scene's debug draw, the asset store's scene owner), so a scene made from C# gets it as
+  one made at start does. Each package's scripting tests check it (`[scenes]`).
+
 ## Events
 
 ```csharp
@@ -911,7 +933,7 @@ second argument). The engine's own natives (`src/Bindings.cpp`) and FenrirPhysic
 
 ## Adding to the engine's own API
 
-The engine's own API (Log, Time, Entity, components, events, queries, changes, resources) is the built-in scripting
+The engine's own API (Log, Time, Entity, Scenes, components, events, queries, changes, resources) is the built-in scripting
 extension: its native functions are the methods of the contract's `Native` class, declared like any package's. It also
 carries the engine's components (Transform, Name and Relationship, all required) and, as its shared assemblies,
 `Fenrir.Math` and then the `Fenrir.Scripting` contract built on it. It is always the first extension, so the engine's

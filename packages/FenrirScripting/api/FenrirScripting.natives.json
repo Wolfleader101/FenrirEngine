@@ -50,6 +50,90 @@
       "parameters": []
     },
     {
+      "name": "ScenesCreate",
+      "namespace": "Fenrir::ScriptingNatives",
+      "source": "../src/Bindings.cpp",
+      "state": "Fenrir::Detail::EngineContext",
+      "doc": "Makes an inactive scene called `name` at once (App::CreateScene).",
+      "facade": "Scenes.Create",
+      "returns": {
+        "type": "bool",
+        "kind": "bool",
+        "doc": "Whether it was made: false, with an error logged, for no name or a name a scene already has."
+      },
+      "parameters": [
+        {
+          "name": "name",
+          "type": "std::string_view",
+          "kind": "string"
+        }
+      ]
+    },
+    {
+      "name": "ScenesSetActive",
+      "namespace": "Fenrir::ScriptingNatives",
+      "source": "../src/Bindings.cpp",
+      "state": "Fenrir::Detail::EngineContext",
+      "doc": "Requests the scene called `name` active at the end of the frame (App::RequestChangeActiveScene). A name that does not exist then is refused with a logged error, and the requests after it still apply.",
+      "facade": "Scenes.SetActive",
+      "returns": {
+        "type": "void",
+        "kind": "void"
+      },
+      "parameters": [
+        {
+          "name": "name",
+          "type": "std::string_view",
+          "kind": "string"
+        }
+      ]
+    },
+    {
+      "name": "ScenesDestroy",
+      "namespace": "Fenrir::ScriptingNatives",
+      "source": "../src/Bindings.cpp",
+      "state": "Fenrir::Detail::EngineContext",
+      "doc": "Requests the scene called `name` destroyed at the end of the frame (App::RequestDestroyScene). The active scene, or a name that does not exist, is refused then with a logged error; so a restart (create, request it active, request the old one destroyed) lands in one frame, because the activate is applied first.",
+      "facade": "Scenes.Destroy",
+      "returns": {
+        "type": "void",
+        "kind": "void"
+      },
+      "parameters": [
+        {
+          "name": "name",
+          "type": "std::string_view",
+          "kind": "string"
+        }
+      ]
+    },
+    {
+      "name": "ScenesActive",
+      "namespace": "Fenrir::ScriptingNatives",
+      "source": "../src/Bindings.cpp",
+      "state": "Fenrir::Detail::EngineContext",
+      "doc": "Writes the active scene's name into `name`, as much as fits.",
+      "returns": {
+        "type": "std::int32_t",
+        "kind": "i32",
+        "doc": "The name's whole length in chars, so a result larger than the span says how large a span would hold it."
+      },
+      "parameters": [
+        {
+          "name": "name",
+          "type": "char16_t*",
+          "kind": "pointer",
+          "pointee": "char16_t",
+          "pointeeKind": "char16"
+        },
+        {
+          "name": "capacity",
+          "type": "std::int32_t",
+          "kind": "i32"
+        }
+      ]
+    },
+    {
       "name": "EntityIsValid",
       "namespace": "Fenrir::ScriptingNatives",
       "source": "../src/Bindings.cpp",

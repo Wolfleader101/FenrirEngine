@@ -15,7 +15,7 @@
 
 **Status:** ready-for-agent
 
-- [ ] Tests through the script fixture: `Create` gives an inactive scene at once; `SetActive` and `Destroy` land at the end of the frame in order; a restart in one frame works; destroying the active scene is refused; bad names are errors.
-- [ ] A test checks that a scene created from C# after install has physics's per-scene state when physics is built, and the same for each other package that keeps per-scene state.
-- [ ] `Scenes.Active` names the active scene.
-- [ ] The API description and generated bindings are current.
+- [x] Tests through the script fixture: `Create` gives an inactive scene at once; `SetActive` and `Destroy` land at the end of the frame in order; a restart in one frame works; destroying the active scene is refused; bad names are errors.
+- [x] A test checks that a scene created from C# after install has physics's per-scene state when physics is built, and the same for each other package that keeps per-scene state.
+- [x] `Scenes.Active` names the active scene.
+- [x] The API description and generated bindings are current.

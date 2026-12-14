@@ -4,6 +4,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <cmath>
+#include <string_view>
 
 #include "DebugDrawScriptingApp.hpp"
 #include "FenrirECS/DefaultComponents.hpp"
@@ -136,4 +137,28 @@ TEST_CASE("Items drawn from C# relative to an entity follow it and go with it", 
     test.Entities().DestroyEntity(mover);
     INFO("Once the entity is destroyed its items should be gone, though drawn forever");
     REQUIRE(test.Frame().Empty());
+}
+
+TEST_CASE("A scene made from C# after install has a DebugDraw once active, and a line C# draws there is rendered",
+          "[debugdraw][scripting][scenes]")
+{
+    DebugDrawScriptingApp test;
+    test.Frame();
+    {
+        INFO("Scenes.Create did not make the scene");
+        REQUIRE(test.Call<bool>("DebugDrawScriptFixture.SceneSwitch", "CreateAndActivate", std::string_view("Level")));
+    }
+    test.Frame();
+    Scene& level = test.Get().GetScene("Level");
+    {
+        INFO("The requested scene was not active after the frame");
+        REQUIRE(&test.Get().GetActiveScene() == &level);
+    }
+    {
+        INFO("The scene made from C# had no DebugDraw by the time it was active");
+        REQUIRE(level.GetResource<DebugDraw>() != nullptr);
+    }
+    test.Call<void>(ItemCallsType, "LineForever");
+    INFO("The line C# drew in the scene made from C# did not reach Render");
+    REQUIRE(LineCount(test.Frame()) == 1);
 }
