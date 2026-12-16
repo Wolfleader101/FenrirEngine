@@ -1520,7 +1520,7 @@ namespace Fenrir
          * when `root` is no live entity of the scene or is tagged `Transient`.
          */
         SceneSaveResult WriteSceneTree(Scene& scene, std::optional<Entity> root, const std::string& named,
-                                       Serialisation::Value& envelope, const PlaceEntityId& placeId = {});
+                                       Serialisation::Value& envelope, const PlaceEntityId& placeId);
         /** @brief Logs that saving `scene` to `named` failed for `message`, and records it in `result` as Failed. */
         void FailSceneWrite(const Scene& scene, const std::string& named, std::string message, SceneSaveResult& result);
         /**

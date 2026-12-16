@@ -130,17 +130,19 @@ namespace
     }
 } // namespace
 
-TEST_CASE("LoadScene from C# makes the scene at once, with C++'s counts, and Scenes.SetActive activates it",
+TEST_CASE("LoadScene from C# makes the scene at once, not active, with C++'s counts and entities",
           "[assets][scripting][scenes]")
 {
-    const std::string path = GENERATE(std::string(LevelPath), std::string("scenes/host.scene.json5"));
+    const std::string path = GENERATE(std::string(LevelPath), std::string("scenes/host.scene.json5"),
+                                      std::string("scenes/squad.scene.json5"), std::string("scenes/tower.scene.json5"),
+                                      std::string("scenes/unknown-components.scene.json5"));
     INFO(path);
     AssetsScriptingApp test;
 
     const std::string fromCSharp =
-        test.Text(SceneDoorsType, "LoadAndActivate", std::string_view(path), std::string_view("FromCSharp"));
+        test.Text(SceneDoorsType, "Load", std::string_view(path), std::string_view("FromCSharp"));
     {
-        INFO("The scene was not made at once, or was active before the frame ended");
+        INFO("The scene was not made at once, or was made active");
         REQUIRE(test.Get().HasScene("FromCSharp"));
         REQUIRE(test.Get().GetActiveScene().GetName() == "Default");
     }
@@ -149,13 +151,22 @@ TEST_CASE("LoadScene from C# makes the scene at once, with C++'s counts, and Sce
         INFO("C#'s result differs from C++'s for the same file");
         REQUIRE(fromCSharp == Summary(fromCpp));
     }
-    test.Frame();
-    {
-        INFO("Scenes.SetActive did not activate the loaded scene at the end of the frame");
-        REQUIRE(test.Get().GetActiveScene().GetName() == "FromCSharp");
-    }
     INFO("The scene C# loaded holds other entities than the one C++ loaded");
-    REQUIRE(NamesOf(test.Get().GetActiveScene()) == NamesOf(test.Get().GetScene("FromCpp")));
+    REQUIRE(NamesOf(test.Get().GetScene("FromCSharp")) == NamesOf(test.Get().GetScene("FromCpp")));
+}
+
+TEST_CASE("Scenes.SetActive activates a scene LoadScene from C# made in the same frame, at the frame's end",
+          "[assets][scripting][scenes]")
+{
+    AssetsScriptingApp test;
+
+    const std::string result =
+        test.Text(SceneDoorsType, "LoadAndActivate", std::string_view(LevelPath), std::string_view("FromCSharp"));
+    test.Frame();
+
+    INFO(result);
+    INFO("Scenes.SetActive did not activate the loaded scene at the end of the frame");
+    REQUIRE(test.Get().GetActiveScene().GetName() == "FromCSharp");
 }
 
 TEST_CASE("LoadScene from C# refuses a name a scene already has, making no scene", "[assets][scripting][scenes]")
@@ -172,26 +183,59 @@ TEST_CASE("LoadScene from C# refuses a name a scene already has, making no scene
     REQUIRE(NamesOf(test.Get().GetActiveScene()).size() == before);
 }
 
-TEST_CASE("CopyScene from C# makes a named copy of the active scene, and refuses a name taken",
-          "[assets][scripting][scenes]")
+TEST_CASE("CopyScene from C# makes a named copy of the active scene, not active", "[assets][scripting][scenes]")
 {
     AssetsScriptingApp test;
     const Entity hero = Spawn(test.Get(), "Hero", {}, "h3r0a");
     Spawn(test.Get(), "Sidekick", hero, "s1dek");
 
     const bool copied = test.Call<bool>(SceneDoorsType, "Copy", std::string_view("Play"));
+
     {
         INFO("CopyScene did not make the copy");
         REQUIRE(copied);
         REQUIRE(test.Get().HasScene("Play"));
     }
-    {
-        INFO("The copy is still not active, and holds the active scene's entities");
-        REQUIRE(test.Get().GetActiveScene().GetName() == "Default");
-        REQUIRE(NamesOf(test.Get().GetScene("Play")) == NamesOf(test.Get().GetActiveScene()));
-    }
-    INFO("A second copy under the same name was not refused");
+    INFO("The copy is active, or holds other entities than the active scene");
+    REQUIRE(test.Get().GetActiveScene().GetName() == "Default");
+    REQUIRE(NamesOf(test.Get().GetScene("Play")) == NamesOf(test.Get().GetActiveScene()));
+}
+
+TEST_CASE("CopyScene from C# refuses a name a scene already has", "[assets][scripting][scenes]")
+{
+    AssetsScriptingApp test;
+    test.Get().CreateScene("Play");
+
+    INFO("A copy under a taken name was not refused");
     REQUIRE_FALSE(test.Call<bool>(SceneDoorsType, "Copy", std::string_view("Play")));
+}
+
+TEST_CASE("CopyScene from C# gives an entity the id its copy has only when the change buffer plays back",
+          "[assets][scripting][scenes]")
+{
+    AssetsScriptingApp test;
+    const Entity hero = Spawn(test.Get(), "Hero");
+
+    const bool copied = test.Call<bool>(SceneDoorsType, "Copy", std::string_view("Play"));
+    {
+        INFO("CopyScene did not make the copy, or added the minted id before the change buffer played back");
+        REQUIRE(copied);
+        REQUIRE_FALSE(hero.HasComponent<EntityId>());
+    }
+    test.ApplyChanges();
+
+    INFO("Once played back, the entity does not have the id its copy was given");
+    REQUIRE(hero.HasComponent<EntityId>());
+    std::uint64_t copyId = 0;
+    EntityList& copies = test.Get().GetScene("Play").GetEntityList();
+    copies.ForEachEntity([&](auto handle) {
+        const Entity entity = copies.GetEntity(static_cast<std::uint32_t>(handle));
+        if (std::string_view(entity.GetComponent<Name>().Get()) == "Hero")
+        {
+            copyId = entity.GetComponent<EntityId>().value;
+        }
+    });
+    REQUIRE(copyId == hero.GetComponent<EntityId>().value);
 }
 
 TEST_CASE("SaveScene from C# gives an entity its minted id only when the change buffer plays back",
@@ -296,4 +340,20 @@ TEST_CASE("LoadSceneInto from C# with no parent merges the file's roots at the t
     REQUIRE_FALSE(result.starts_with("Failed"));
     REQUIRE(NamesOf(test.Get().GetActiveScene()).size() == before + 4);
     REQUIRE(NamesOf(test.Get().GetActiveScene()).count("Level") == 1);
+}
+
+TEST_CASE("LoadSceneInto from C# under a parent destroyed before playback merges the file's roots at the top",
+          "[assets][scripting][scenes]")
+{
+    AssetsScriptingApp test;
+    Entity mount = Spawn(test.Get(), "Mount");
+    const std::string result = test.Text(SceneDoorsType, "LoadIntoUnder", std::string_view(LevelPath), mount.GetId());
+    test.Get().GetActiveScene().GetEntityList().DestroyEntity(mount);
+
+    test.ApplyChanges();
+
+    INFO(result);
+    INFO("The file's root was dropped, or not put at the top, when its parent died before the merge");
+    REQUIRE(NamesOf(test.Get().GetActiveScene()).count("Level") == 1);
+    REQUIRE(NamesOf(test.Get().GetActiveScene()).count("Mount") == 0);
 }

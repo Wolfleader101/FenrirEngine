@@ -1403,8 +1403,17 @@ namespace Fenrir
                 }
                 Scene& scene = app.GetActiveScene();
                 EntityList& entities = scene.GetEntityList();
-                const Entity merged =
-                    parentId && entities.HasEntity(*parentId) ? entities.GetEntity(*parentId) : Entity{};
+                Entity merged;
+                if (parentId && entities.HasEntity(*parentId))
+                {
+                    merged = entities.GetEntity(*parentId);
+                }
+                else if (parentId)
+                {
+                    app.Logger()->Warn("Assets.LoadSceneInto: the parent of {} was destroyed before the merge, so its "
+                                       "roots go at the top",
+                                       scratch->GetName());
+                }
                 (void)playing->MergeScene(scene, *scratch, merged);
             });
             return true;

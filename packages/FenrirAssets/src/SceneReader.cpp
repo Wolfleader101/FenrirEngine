@@ -1432,7 +1432,7 @@ namespace Fenrir
         // CopyScene's writer and reader, the reader merging as LoadSceneInto's does.
         const std::string named(source.GetName());
         Ser::Value envelope;
-        WriteSceneTree(source, std::nullopt, named, envelope);
+        WriteSceneTree(source, std::nullopt, named, envelope, {});
         return ReadSceneTree(envelope, named, {}, named, [&]() -> Scene& { return scene; }, parent,
                              Detail::SceneRead::Merge, {});
     }

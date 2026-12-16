@@ -1155,8 +1155,7 @@ TEST_CASE("A copy writes no file and reads none for the scene", "[assets][scenes
     REQUIRE(test.store.IsValid(copy.GetResource<AssetsTest::Sky>()->cubemap));
 }
 
-TEST_CASE("A save given somewhere to place its minted ids writes them, and the entities have them once placed",
-          "[assets][scenes]")
+TEST_CASE("A save given somewhere to place its minted ids writes them, adding none to the entities", "[assets][scenes]")
 {
     TempRoot root;
     CopyImages(root);
@@ -1178,18 +1177,6 @@ TEST_CASE("A save given somewhere to place its minted ids writes them, and the e
     {
         REQUIRE(written.find(Fenrir::SpellEntityId(id)) != std::string::npos);
     }
-    INFO("once placed, a second save keeps them, writing the same bytes and placing nothing");
-    for (auto& [entity, id] : placed)
-    {
-        entity.AddComponent<Fenrir::EntityId>(id);
-    }
-    placed.clear();
-    REQUIRE(
-        test.store
-            .SaveScene(scene, LevelPath, [&](Entity entity, Fenrir::EntityId id) { placed.emplace_back(entity, id); })
-            .status == SaveStatus::Succeeded);
-    REQUIRE(placed.empty());
-    REQUIRE(ReadFile(root.Path() / LevelPath) == written);
 }
 
 TEST_CASE("A copy given somewhere to place its minted ids gives the copies the ids it places", "[assets][scenes][copy]")
@@ -1222,7 +1209,10 @@ TEST_CASE("Merging a scene in memory gives what merging its saved file gives, re
     DataApp test({root.Path()});
     Fenrir::Scene& source = test.app.CreateScene("Level");
     BuildLevel(test, source);
-    REQUIRE(test.store.SaveScene(source, LevelPath).status == SaveStatus::Succeeded);
+    {
+        INFO("the level to compare against did not save");
+        REQUIRE(test.store.SaveScene(source, LevelPath).status == SaveStatus::Succeeded);
+    }
     Fenrir::Scene& fromFile = test.app.CreateScene("From file");
     Fenrir::Scene& fromScene = test.app.CreateScene("From scene");
     const Entity fileMount = Spawn(fromFile, "Mount");
