@@ -13,6 +13,7 @@
 #include "FenrirAssetsScripting/ScriptAssets.hpp"
 #include "FenrirAssetsScripting/AssetMappings.hpp"
 #include "FenrirScripting/BoundMappings.hpp"
+#include "FenrirScripting/Generated/FenrirScriptingMappings.hpp"
 #include "FenrirScripting/Generated/FenrirMathMappings.hpp"
 
 #include <cstdint>
@@ -139,6 +140,15 @@ static_assert(sizeof(Fenrir::Detail::AssetKind) == 1 && alignof(Fenrir::Detail::
               "Fenrir::Detail::AssetKind is not the layout FenrirAssetsScripting.api.json describes: "
               "regenerate the description, then this binding");
 
+template <>
+struct Iris::EnumMapping<Fenrir::LoadStatus>
+{
+    static constexpr std::string_view typeName = "Fenrir.Assets.LoadStatus";
+};
+static_assert(sizeof(Fenrir::LoadStatus) == 1 && alignof(Fenrir::LoadStatus) == 1,
+              "Fenrir::LoadStatus is not the layout FenrirAssetsScripting.api.json describes: "
+              "regenerate the description, then this binding");
+
 static_assert(sizeof(Fenrir::Math::Vec2) == 8 && alignof(Fenrir::Math::Vec2) == 4,
               "Fenrir::Math::Vec2 is not the layout FenrirAssetsScripting.api.json describes: "
               "regenerate the description, then this binding");
@@ -149,6 +159,15 @@ static_assert(sizeof(Fenrir::Math::Vec3) == 12 && alignof(Fenrir::Math::Vec3) ==
 
 static_assert(sizeof(Fenrir::Math::Vec4) == 16 && alignof(Fenrir::Math::Vec4) == 4,
               "Fenrir::Math::Vec4 is not the layout FenrirAssetsScripting.api.json describes: "
+              "regenerate the description, then this binding");
+
+template <>
+struct Iris::EnumMapping<Fenrir::SaveStatus>
+{
+    static constexpr std::string_view typeName = "Fenrir.Assets.SaveStatus";
+};
+static_assert(sizeof(Fenrir::SaveStatus) == 1 && alignof(Fenrir::SaveStatus) == 1,
+              "Fenrir::SaveStatus is not the layout FenrirAssetsScripting.api.json describes: "
               "regenerate the description, then this binding");
 
 template <>
@@ -170,6 +189,41 @@ struct Iris::EnumMapping<Fenrir::ScriptAssetOwner>
 };
 static_assert(sizeof(Fenrir::ScriptAssetOwner) == 1 && alignof(Fenrir::ScriptAssetOwner) == 1,
               "Fenrir::ScriptAssetOwner is not the layout FenrirAssetsScripting.api.json describes: "
+              "regenerate the description, then this binding");
+
+template <>
+struct Iris::StructMapping<Fenrir::ScriptSceneLoadResult>
+{
+    static constexpr std::string_view typeName = "Fenrir.Assets.SceneLoadResult";
+    static constexpr auto fields = Iris::StructFields(
+        Iris::Field<Fenrir::LoadStatus>("Status", 0),
+        Iris::Field<std::int32_t>("Entities", 4),
+        Iris::Field<std::int32_t>("EntitiesSkipped", 8),
+        Iris::Field<std::int32_t>("Components", 12),
+        Iris::Field<std::int32_t>("UnknownComponentsKept", 16),
+        Iris::Field<std::int32_t>("FieldsDropped", 20),
+        Iris::Field<std::int32_t>("ReferencesEmptied", 24),
+        Iris::Field<std::int32_t>("ResourcesSkipped", 28));
+};
+static_assert(sizeof(Fenrir::ScriptSceneLoadResult) == 32 && alignof(Fenrir::ScriptSceneLoadResult) == 4,
+              "Fenrir::ScriptSceneLoadResult is not the layout FenrirAssetsScripting.api.json describes: "
+              "regenerate the description, then this binding");
+
+template <>
+struct Iris::StructMapping<Fenrir::ScriptSceneSaveResult>
+{
+    static constexpr std::string_view typeName = "Fenrir.Assets.SceneSaveResult";
+    static constexpr auto fields = Iris::StructFields(
+        Iris::Field<Fenrir::SaveStatus>("Status", 0),
+        Iris::Field<std::int32_t>("EntitiesWritten", 4),
+        Iris::Field<std::int32_t>("ComponentsWritten", 8),
+        Iris::Field<std::int32_t>("EntitiesSkipped", 12),
+        Iris::Field<std::int32_t>("ComponentsSkipped", 16),
+        Iris::Field<std::int32_t>("KeptComponentsLost", 20),
+        Iris::Field<std::int32_t>("NullReferences", 24));
+};
+static_assert(sizeof(Fenrir::ScriptSceneSaveResult) == 28 && alignof(Fenrir::ScriptSceneSaveResult) == 4,
+              "Fenrir::ScriptSceneSaveResult is not the layout FenrirAssetsScripting.api.json describes: "
               "regenerate the description, then this binding");
 
 template <>

@@ -3,7 +3,9 @@
 // never holds and counting it; LoadScene reads one back into a new scene in two passes, keeping what it cannot read as
 // a component and reporting the rest. LoadSceneInto merges a file into a scene that exists, under a parent, leaving the
 // scene's resources standing; the subtree SaveScene writes a selection as its own file. CopyScene runs the writer and
-// the reader through a tree in memory, so a copy is what a save and a load would give, with no file. Every test saves
+// the reader through a tree in memory, so a copy is what a save and a load would give, with no file; MergeScene does
+// the same for a merge. A save or a copy may be given somewhere to place the ids it mints, as a native function that
+// may not change the scene's structure records them (ADR-0029). Every test saves
 // into, or loads from, a temporary asset root of its own.
 
 #include <cstddef>
@@ -1151,6 +1153,101 @@ TEST_CASE("A copy writes no file and reads none for the scene", "[assets][scenes
     const Entity sword = Named(copy, "Sword");
     REQUIRE(test.store.IsValid(sword.GetComponent<AssetsTest::Follower>().icon));
     REQUIRE(test.store.IsValid(copy.GetResource<AssetsTest::Sky>()->cubemap));
+}
+
+TEST_CASE("A save given somewhere to place its minted ids writes them, and the entities have them once placed",
+          "[assets][scenes]")
+{
+    TempRoot root;
+    CopyImages(root);
+    DataApp test({root.Path()});
+    Fenrir::Scene& scene = test.app.CreateScene("Level");
+    const Level level = BuildLevel(test, scene, false);
+    std::vector<std::pair<Entity, Fenrir::EntityId>> placed;
+
+    const SceneSaveResult first = test.store.SaveScene(
+        scene, LevelPath, [&](Entity entity, Fenrir::EntityId id) { placed.emplace_back(entity, id); });
+
+    INFO("the save succeeds, and each of the four entities' minted ids is given to the placer, not added");
+    REQUIRE(first.status == SaveStatus::Succeeded);
+    REQUIRE(placed.size() == 4);
+    REQUIRE_FALSE(level.player.HasComponent<Fenrir::EntityId>());
+    INFO("the file holds each id the placer was given");
+    const std::string written = ReadFile(root.Path() / LevelPath);
+    for (const auto& [entity, id] : placed)
+    {
+        REQUIRE(written.find(Fenrir::SpellEntityId(id)) != std::string::npos);
+    }
+    INFO("once placed, a second save keeps them, writing the same bytes and placing nothing");
+    for (auto& [entity, id] : placed)
+    {
+        entity.AddComponent<Fenrir::EntityId>(id);
+    }
+    placed.clear();
+    REQUIRE(
+        test.store
+            .SaveScene(scene, LevelPath, [&](Entity entity, Fenrir::EntityId id) { placed.emplace_back(entity, id); })
+            .status == SaveStatus::Succeeded);
+    REQUIRE(placed.empty());
+    REQUIRE(ReadFile(root.Path() / LevelPath) == written);
+}
+
+TEST_CASE("A copy given somewhere to place its minted ids gives the copies the ids it places", "[assets][scenes][copy]")
+{
+    TempRoot root;
+    CopyImages(root);
+    DataApp test({root.Path()});
+    Fenrir::Scene& scene = test.app.CreateScene("Level");
+    const Level level = BuildLevel(test, scene, false);
+    std::optional<Fenrir::EntityId> playerId;
+
+    Fenrir::Scene& copy = test.store.CopyScene(test.app, scene, "Play", [&](Entity entity, Fenrir::EntityId id) {
+        if (entity == level.player)
+        {
+            playerId = id;
+        }
+    });
+
+    INFO("the original's player has no id yet, and its copy has the one placed for it");
+    REQUIRE_FALSE(level.player.HasComponent<Fenrir::EntityId>());
+    REQUIRE(playerId.has_value());
+    REQUIRE(IdOf(Named(copy, "Player")) == Fenrir::SpellEntityId(*playerId));
+}
+
+TEST_CASE("Merging a scene in memory gives what merging its saved file gives, reading no file",
+          "[assets][scenes][merge]")
+{
+    TempRoot root;
+    CopyImages(root);
+    DataApp test({root.Path()});
+    Fenrir::Scene& source = test.app.CreateScene("Level");
+    BuildLevel(test, source);
+    REQUIRE(test.store.SaveScene(source, LevelPath).status == SaveStatus::Succeeded);
+    Fenrir::Scene& fromFile = test.app.CreateScene("From file");
+    Fenrir::Scene& fromScene = test.app.CreateScene("From scene");
+    const Entity fileMount = Spawn(fromFile, "Mount");
+    const Entity sceneMount = Spawn(fromScene, "Mount");
+    const SceneLoadResult expected = test.store.LoadSceneInto(fromFile, LevelPath, fileMount);
+    const std::shared_ptr<std::size_t> reads = CountReads(test, root);
+
+    const SceneLoadResult merged = test.store.MergeScene(fromScene, source, sceneMount);
+
+    INFO("the merge succeeds into the scene given, reading nothing from the store's source");
+    REQUIRE(merged.status == LoadStatus::Succeeded);
+    REQUIRE(merged.scene == &fromScene);
+    REQUIRE(*reads == 0);
+    INFO("it makes what the file's merge makes: the same counts, the root under the mount, the sky skipped");
+    REQUIRE(merged.entities == expected.entities);
+    REQUIRE(merged.components == expected.components);
+    REQUIRE(merged.resourcesSkipped == 1);
+    REQUIRE(fromScene.GetResource<AssetsTest::Sky>() == nullptr);
+    REQUIRE(ChildNames(sceneMount) == std::vector<std::string>{"Level"});
+    REQUIRE(ChildNames(merged.roots[0]) == std::vector<std::string>{"Player", "Sun"});
+    INFO("the merged sword follows the merged player, not the source's");
+    const Entity player = Named(fromScene, "Player");
+    REQUIRE(Named(fromScene, "Sword").GetComponent<AssetsTest::Follower>().target == player);
+    INFO("the source scene keeps its entities");
+    REQUIRE(Named(source, "Player").IsValid());
 }
 
 TEST_CASE("An instance copies as an instance, with what it changes of its source", "[assets][scenes][copy][instance]")

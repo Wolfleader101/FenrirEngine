@@ -146,6 +146,31 @@
       ]
     },
     {
+      "name": "Fenrir::LoadStatus",
+      "category": "enum",
+      "size": 1,
+      "alignment": 1,
+      "doc": "How a load went (ADR-0031).",
+      "underlying": "u8",
+      "values": [
+        {
+          "name": "Succeeded",
+          "value": 0,
+          "doc": "Everything in the file loaded."
+        },
+        {
+          "name": "Partial",
+          "value": 1,
+          "doc": "The asset loaded, but its file's import left units out (a skeleton with its skins and meshes, a skin with its meshes, a clip), LoadResult::failedUnits saying which and why; or a data asset's file had values that did not read, LoadResult::diagnostics saying where."
+        },
+        {
+          "name": "Failed",
+          "value": 2,
+          "doc": "Nothing loaded; LoadResult::diagnostic says why."
+        }
+      ]
+    },
+    {
       "name": "Fenrir::Math::Vec2",
       "category": "bound-type",
       "role": "bound-type",
@@ -218,6 +243,31 @@
       ]
     },
     {
+      "name": "Fenrir::SaveStatus",
+      "category": "enum",
+      "size": 1,
+      "alignment": 1,
+      "doc": "How a save went.",
+      "underlying": "u8",
+      "values": [
+        {
+          "name": "Succeeded",
+          "value": 0,
+          "doc": "The file was written, and every reference in it names its asset."
+        },
+        {
+          "name": "Partial",
+          "value": 1,
+          "doc": "The file was written, but references in it were written empty (`null`), SaveResult::diagnostics saying which: each names an asset with no asset path a file can hold."
+        },
+        {
+          "name": "Failed",
+          "value": 2,
+          "doc": "Nothing was written, and the file on disk is as it was; SaveResult::diagnostics says why."
+        }
+      ]
+    },
+    {
       "name": "Fenrir::ScriptAssetHandle",
       "category": "struct",
       "role": "shared-struct",
@@ -258,6 +308,133 @@
           "name": "App",
           "value": 1,
           "doc": "The app: the asset lives as long as the asset store."
+        }
+      ]
+    },
+    {
+      "name": "Fenrir::ScriptSceneLoadResult",
+      "category": "struct",
+      "role": "shared-struct",
+      "size": 32,
+      "alignment": 4,
+      "doc": "What `Assets.LoadScene` and `Assets.LoadSceneInto` give back: how the load went, and what it read and could not. Each count is FenrirAssets's SceneLoadResult's.",
+      "fields": [
+        {
+          "name": "status",
+          "offset": 0,
+          "kind": "enum",
+          "type": "Fenrir::LoadStatus",
+          "default": "Succeeded",
+          "doc": "Succeeded when the whole file loaded; Partial when it loaded with something to report (logged); Failed when nothing was made or merged."
+        },
+        {
+          "name": "entities",
+          "offset": 4,
+          "kind": "i32",
+          "default": 0,
+          "doc": "The entities made: a block apiece, and every entity an instance block expanded to."
+        },
+        {
+          "name": "entitiesSkipped",
+          "offset": 8,
+          "kind": "i32",
+          "default": 0,
+          "doc": "The instance blocks left out with an error, for instancing the file being read."
+        },
+        {
+          "name": "components",
+          "offset": 12,
+          "kind": "i32",
+          "default": 0,
+          "doc": "The components added and filled."
+        },
+        {
+          "name": "unknownComponentsKept",
+          "offset": 16,
+          "kind": "i32",
+          "default": 0,
+          "doc": "The components of a type the app lacks, kept opaque so a save writes them back."
+        },
+        {
+          "name": "fieldsDropped",
+          "offset": 20,
+          "kind": "i32",
+          "default": 0,
+          "doc": "The values left at their defaults: keys naming no field, and values that could not be read."
+        },
+        {
+          "name": "referencesEmptied",
+          "offset": 24,
+          "kind": "i32",
+          "default": 0,
+          "doc": "The entity and asset handle values left empty, for naming nothing."
+        },
+        {
+          "name": "resourcesSkipped",
+          "offset": 28,
+          "kind": "i32",
+          "default": 0,
+          "doc": "The file's resources left unapplied: of a type the app lacks, or every one on a merge."
+        }
+      ]
+    },
+    {
+      "name": "Fenrir::ScriptSceneSaveResult",
+      "category": "struct",
+      "role": "shared-struct",
+      "size": 28,
+      "alignment": 4,
+      "doc": "What `Assets.SaveScene` gives back: how the save went, and what it wrote and left out. Each count is FenrirAssets's SceneSaveResult's.",
+      "fields": [
+        {
+          "name": "status",
+          "offset": 0,
+          "kind": "enum",
+          "type": "Fenrir::SaveStatus",
+          "default": "Succeeded",
+          "doc": "Succeeded when the file was written whole; Partial when it was written with references written null or a kept component left out (logged); Failed when nothing was written."
+        },
+        {
+          "name": "entitiesWritten",
+          "offset": 4,
+          "kind": "i32",
+          "default": 0,
+          "doc": "The entities written, one block apiece."
+        },
+        {
+          "name": "componentsWritten",
+          "offset": 8,
+          "kind": "i32",
+          "default": 0,
+          "doc": "The components written."
+        },
+        {
+          "name": "entitiesSkipped",
+          "offset": 12,
+          "kind": "i32",
+          "default": 0,
+          "doc": "The entities left out: each tagged Transient, and every entity below one."
+        },
+        {
+          "name": "componentsSkipped",
+          "offset": 16,
+          "kind": "i32",
+          "default": 0,
+          "doc": "The components of written entities left out: undescribed and transient ones, and those a block spells."
+        },
+        {
+          "name": "keptComponentsLost",
+          "offset": 20,
+          "kind": "i32",
+          "default": 0,
+          "doc": "The components a load kept opaque that could not be written back."
+        },
+        {
+          "name": "nullReferences",
+          "offset": 24,
+          "kind": "i32",
+          "default": 0,
+          "doc": "The references written null for want of a target the file can name."
         }
       ]
     },

@@ -15,6 +15,7 @@ fenrir_scripting_tests(Assets
         InstanceLists.cpp
         MeshLods.cpp
         SceneComponents.cpp
+        SceneDoors.cpp
         DataAssets.cpp
         CSharpDataAssets.cpp
         CSharpDataAssetReload.cpp

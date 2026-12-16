@@ -2,9 +2,9 @@
 // extension as shipped (Assets::ScriptingExtension()) and calls each native by its registered name through the
 // registration's own thunk, every assets native function called with no asset store, a stale handle or the empty
 // handle does nothing, returns false, zero or the empty handle, leaves its output untouched (the registration zeroes
-// it, ADR-0045), and warns once per native call site under its own name, in the words AssetResolve names. And the
-// public "no store, then stale handle" rule (AssetResolve.hpp) warns in those words under whichever native reaches it,
-// as another package's native (FenrirRenderer's SpawnModel) does.
+// it, ADR-0045) but for a scene door's result, which says Failed, and warns once per native call site under its own
+// name, in the words AssetResolve names. And the public "no store, then stale handle" rule (AssetResolve.hpp) warns in
+// those words under whichever native reaches it, as another package's native (FenrirRenderer's SpawnModel) does.
 //
 // A native call site warns once per extension state (its record), so each case runs its own extension and counts its
 // own warnings. They still run in a process of their own (CTest's FenrirAssetsScripting-NoOps), in declaration order
@@ -30,6 +30,7 @@
 #include "FenrirAssetsScripting/AssetResolve.hpp"
 #include "FenrirAssetsScripting/AssetsScripting.hpp"
 #include "FenrirAssetsScripting/ScriptAssets.hpp"
+#include "FenrirECS/Entity.hpp"
 #include "FenrirMath/Colour.hpp"
 #include "FenrirMath/Math.hpp"
 
@@ -93,6 +94,28 @@ namespace
     {
         Out out{};
         return !native(&out) && Untouched(out);
+    }
+
+    // One scene door: the native must return false and give a result that says Failed with every count zero. Not left
+    // at its default, as other outputs are, since the zeroed result would say Succeeded.
+    bool IsFailed(const ScriptSceneLoadResult& result)
+    {
+        return result.status == LoadStatus::Failed && result.entities == 0 && result.entitiesSkipped == 0 &&
+               result.components == 0 && result.unknownComponentsKept == 0 && result.fieldsDropped == 0 &&
+               result.referencesEmptied == 0 && result.resourcesSkipped == 0;
+    }
+    bool IsFailed(const ScriptSceneSaveResult& result)
+    {
+        return result.status == SaveStatus::Failed && result.entitiesWritten == 0 && result.componentsWritten == 0 &&
+               result.entitiesSkipped == 0 && result.componentsSkipped == 0 && result.keptComponentsLost == 0 &&
+               result.nullReferences == 0;
+    }
+
+    template <typename Result, typename Native>
+    bool Fails(Native&& native)
+    {
+        Result out{};
+        return !native(&out) && IsFailed(out);
     }
 
     // The empty vertex streams a mesh native is given, typed as the natives take them (Call deduces each argument's
@@ -173,6 +196,42 @@ namespace
                  return ReadsNothing<ScriptAssetHandle>([&](ScriptAssetHandle* out) {
                      return harness.Call<bool>("AssetsNative.AddDataAsset", "AssetsTest::WeaponData"sv, pixel, 4,
                                                ScriptAssetOwner::App, ""sv, out);
+                 });
+             }},
+            {"AssetsNative.LoadScene",
+             {},
+             [](Testing::NativeCallHarness& harness) {
+                 return Fails<ScriptSceneLoadResult>([&](ScriptSceneLoadResult* out) {
+                     return harness.Call<bool>("AssetsNative.LoadScene", "scenes/level1.scene.json5"sv, "Level"sv, out);
+                 });
+             }},
+            {"AssetsNative.CopyScene",
+             {},
+             [](Testing::NativeCallHarness& harness) {
+                 return !harness.Call<bool>("AssetsNative.CopyScene", "Play"sv);
+             }},
+            {"AssetsNative.SaveScene",
+             {},
+             [](Testing::NativeCallHarness& harness) {
+                 return Fails<ScriptSceneSaveResult>([&](ScriptSceneSaveResult* out) {
+                     return harness.Call<bool>("AssetsNative.SaveScene", "level.scene.json5"sv, out);
+                 });
+             }},
+            {"AssetsNative.SaveSubtree",
+             {},
+             [](Testing::NativeCallHarness& harness) {
+                 const Entity root{};
+                 return Fails<ScriptSceneSaveResult>([&](ScriptSceneSaveResult* out) {
+                     return harness.Call<bool>("AssetsNative.SaveSubtree", &root, "level.scene.json5"sv, out);
+                 });
+             }},
+            {"AssetsNative.LoadSceneInto",
+             {},
+             [](Testing::NativeCallHarness& harness) {
+                 const Entity parent{};
+                 return Fails<ScriptSceneLoadResult>([&](ScriptSceneLoadResult* out) {
+                     return harness.Call<bool>("AssetsNative.LoadSceneInto", "scenes/level1.scene.json5"sv, &parent,
+                                               out);
                  });
              }},
         };

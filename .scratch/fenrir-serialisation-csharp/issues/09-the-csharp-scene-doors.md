@@ -15,11 +15,11 @@
 
 **Blocked by:** 03, 08, 13.
 
-**Touches:** `packages/FenrirAssets/Scripting/` (`include/FenrirAssetsScripting/ScriptAssets.hpp`, `src/AssetsScripting.cpp`, its `.api.toml` and binding configuration, the fixture, `Tests/`)
+**Touches:** `packages/FenrirAssets/Scripting/` (`include/FenrirAssetsScripting/ScriptAssets.hpp`, `src/AssetsScripting.cpp`, its `.api.toml` and binding configuration, the fixture, `Tests/`); as built, also `packages/FenrirAssets/` (`include/FenrirAssets/AssetStore.hpp`, `src/SceneWriter.cpp`, `src/SceneReader.cpp`, `Tests/Scenes.cpp`) for `MergeScene` and `PlaceEntityId`, and `Fenrir.Scripting.csproj`'s fixture list
 
 **Status:** ready-for-agent
 
-- [ ] `LoadScene` from C#, then `Scenes.SetActive`, gives the same entities and counts as C++ over FenrirAssets' scene fixtures.
-- [ ] `SaveScene` from C# writes the same bytes C++ does, with a C# component written by canonical name.
-- [ ] `LoadSceneInto` from inside a system applies after the change buffer replays, and gives its counts.
-- [ ] `CopyScene` makes a named copy.
+- [x] `LoadScene` from C#, then `Scenes.SetActive`, gives the same entities and counts as C++ over FenrirAssets' scene fixtures.
+- [x] `SaveScene` from C# writes the same bytes C++ does, with a C# component written by canonical name.
+- [x] `LoadSceneInto` from inside a system applies after the change buffer replays, and gives its counts.
+- [x] `CopyScene` makes a named copy.

@@ -6,10 +6,11 @@ namespace Fenrir.Assets;
 // AddMesh, ReplaceMesh, the mesh levels of detail (GenerateLods, AddMeshLod, GetMeshLodErrors, GetMeshLodIndices),
 // AddRenderTarget, ResizeRenderTarget, AddImage, ReplaceImage and the instance lists' add, replace and reads are
 // generated (Generated/Assets.cs, from the natives' @facade marks in Scripting/src/AssetsScripting.cpp), each taking the
-// owner the native takes. This part holds what a description cannot say: the class doc, the generic methods over the
-// kind-generic natives (Load<T> routing a data asset class to LoadDataAsset), and the overloads that default the owner
-// to the active scene, an instance list's colours to none and the level-of-detail settings to C++'s. The data asset
-// doors over the tree natives, TryGet<T>, Replace<T>, Add<T> and Save<T>, are DataAssets.cs's.
+// owner the native takes, and so are the scene doors, LoadScene, CopyScene, both SaveScenes and LoadSceneInto. This
+// part holds what a description cannot say: the class doc, the generic methods over the kind-generic natives (Load<T>
+// routing a data asset class to LoadDataAsset), and the overloads that default the owner to the active scene, an
+// instance list's colours to none, the level-of-detail settings to C++'s and LoadSceneInto's parent to none. The data
+// asset doors over the tree natives, TryGet<T>, Replace<T>, Add<T> and Save<T>, are DataAssets.cs's.
 
 /// <summary>
 /// The asset store from C#: loading, adding, replacing and unloading assets, as FenrirAssets' <c>AssetStore</c> does in C++
@@ -24,6 +25,13 @@ namespace Fenrir.Assets;
 /// argument C++ refuses, a function does nothing and returns <c>false</c> or the empty handle. A load that fails returns the
 /// empty handle, and the store logs why. In a debug build of the engine a warning is logged once per scripting install for
 /// each place in the engine's native code that noticed (not once per C# call site).
+/// </para>
+/// <para>
+/// Scenes load, copy and save here, beside <see cref="Scenes"/>. <c>LoadScene</c> and <c>CopyScene</c> make a new scene at
+/// once, not active; switch to it with <c>Scenes.SetActive</c>. <c>SaveScene</c> writes the active scene now, and the
+/// ids it mints for entities that had none are added after the calling system. <c>LoadSceneInto</c> reads its file now,
+/// so it can give its counts, and adds the entities to the active scene after the calling system. A failed scene door
+/// gives a result whose status is <c>Failed</c>.
 /// </para>
 /// </remarks>
 public static partial class Assets
@@ -68,6 +76,12 @@ public static partial class Assets
     public static AssetHandle<Mesh> AddMesh(ReadOnlySpan<Vector3> positions, ReadOnlySpan<Vector3> normals,
                                             ReadOnlySpan<Vector2> uvs, ReadOnlySpan<uint> indices) =>
         AddMesh(positions, normals, uvs, indices, AssetOwner.Scene);
+
+    /// <summary>
+    /// <see cref="LoadSceneInto(ReadOnlySpan{char}, Entity)"/> with no parent: the file's top-level entities go at the top
+    /// of the active scene.
+    /// </summary>
+    public static SceneLoadResult LoadSceneInto(ReadOnlySpan<char> path) => LoadSceneInto(path, Entity.None);
 
     /// <summary><see cref="GenerateLods(AssetHandle{Mesh}, LodSettings)"/> with C++'s default <see cref="LodSettings"/>.</summary>
     public static bool GenerateLods(AssetHandle<Mesh> mesh) => GenerateLods(mesh, new LodSettings());

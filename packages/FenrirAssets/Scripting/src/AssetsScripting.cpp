@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <source_location>
@@ -14,7 +15,11 @@
 #include "AssetsScriptingState.hpp"
 #include "FenrirAssetsScripting/AssetResolve.hpp"
 #include "FenrirAssetsScripting/ScriptAssets.hpp"
+#include "FenrirECS/Entity.hpp"
+#include "FenrirECS/EntityId.hpp"
+#include "FenrirECS/EntityList.hpp"
 #include "FenrirMath/Colour.hpp"
+#include "FenrirScene/Scene.hpp"
 #include "FenrirScripting/Enumerator.hpp"
 #include "FenrirScripting/NativeGuard.hpp"
 #include "FenrirScripting/NativeMarshalling.hpp"
@@ -222,6 +227,61 @@ namespace Fenrir
             }
             *out = {made.index, made.generation};
             return true;
+        }
+
+        // A count as C# reads it.
+        std::int32_t CountOf(std::size_t count)
+        {
+            return static_cast<std::int32_t>(std::min<std::size_t>(count, std::numeric_limits<std::int32_t>::max()));
+        }
+
+        // A scene load's result as C# reads it: its status and counts, without the scene, roots or diagnostics.
+        ScriptSceneLoadResult ScriptResultOf(const SceneLoadResult& loaded)
+        {
+            return {.status = loaded.status,
+                    .entities = CountOf(loaded.entities),
+                    .entitiesSkipped = CountOf(loaded.entitiesSkipped),
+                    .components = CountOf(loaded.components),
+                    .unknownComponentsKept = CountOf(loaded.unknownComponentsKept),
+                    .fieldsDropped = CountOf(loaded.fieldsDropped),
+                    .referencesEmptied = CountOf(loaded.referencesEmptied),
+                    .resourcesSkipped = CountOf(loaded.resourcesSkipped)};
+        }
+
+        // A scene save's result as C# reads it: its status and counts, without the diagnostics.
+        ScriptSceneSaveResult ScriptResultOf(const SceneSaveResult& saved)
+        {
+            return {.status = saved.status,
+                    .entitiesWritten = CountOf(saved.entitiesWritten),
+                    .componentsWritten = CountOf(saved.componentsWritten),
+                    .entitiesSkipped = CountOf(saved.entitiesSkipped),
+                    .componentsSkipped = CountOf(saved.componentsSkipped),
+                    .keptComponentsLost = CountOf(saved.keptComponentsLost),
+                    .nullReferences = CountOf(saved.nullReferences)};
+        }
+
+        // Whether `name` may name a new scene, as Scenes.Create asks: false, with an error naming `door`, for no name
+        // or one a scene already has, since App::CreateScene would make a second scene of a taken name.
+        bool FreeSceneName(App& app, std::string_view door, std::string_view name)
+        {
+            if (name.empty())
+            {
+                app.Logger()->Error("{}: a scene needs a name", door);
+                return false;
+            }
+            if (app.HasScene(name))
+            {
+                app.Logger()->Error("{}: a scene called {} already exists", door, name);
+                return false;
+            }
+            return true;
+        }
+
+        // Where a save or a copy of the active scene puts the ids it mints: the change buffer, since a native may not
+        // add a component to the active scene now (ADR-0029). The entity has its id once the buffer plays back.
+        PlaceEntityId PlaceThrough(const ChangeBuffer& changes)
+        {
+            return [changes](Entity entity, EntityId id) { (void)changes.AddComponent<EntityId>(entity.GetId(), id); };
         }
     } // namespace
 
@@ -1195,6 +1255,158 @@ namespace Fenrir
                 return false;
             }
             *handle = {found->index, found->generation};
+            return true;
+        }
+
+        // The scene doors (the serialisation csharp spec's "Scenes from C#"), named as C++'s (ADR-0079, ADR-0082) and
+        // beside FenrirScripting's Scenes facade. LoadScene and CopyScene make a scene at once, inactive, as
+        // Scenes.Create does: no system runs on it, so it is safe mid-frame, and the caller activates it with
+        // Scenes.SetActive. The others read or change the active scene, which a native may not change structurally
+        // (ADR-0029): a save's minted ids are added through the change buffer, and LoadSceneInto reads the file into a
+        // scratch scene now and merges that into the active scene when the buffer plays back.
+
+        /**
+         * @brief Reads the scene file `path`, an asset path, into a new scene called `name`, at once and inactive
+         * (AssetStore::LoadScene); activate it with `Scenes.SetActive(name)`. A file that changes on disk patches the
+         * scene, as it does one C++ loaded.
+         * @param[out] result How the load went, and what it read and could not; Failed when no scene was made.
+         * @return Whether a scene was made: false, with an error logged, for no name, a name a scene already has, or a
+         * file that is missing or is no scene.
+         * @facade Assets.LoadScene returns result
+         */
+        bool LoadScene(const CallContext& context, AssetsScripting& assets, std::string_view path,
+                       std::string_view name, ScriptSceneLoadResult* result)
+        {
+            result->status = LoadStatus::Failed;
+            const NativeGuard guard(context, assets.warnings);
+            AssetStore* store = StoreFor(guard);
+            if (store == nullptr || !FreeSceneName(context.GetApp(), "Assets.LoadScene", name))
+            {
+                return false;
+            }
+            const SceneLoadResult loaded = store->LoadScene(context.GetApp(), path, name);
+            *result = ScriptResultOf(loaded);
+            return loaded.scene != nullptr;
+        }
+
+        /**
+         * @brief Copies the active scene into a new scene called `name`, at once and inactive, with no disk
+         * (AssetStore::CopyScene): what saving it and loading the file would give. The active scene's entities that
+         * have no id are given the ones the copy mints when the change buffer plays back.
+         * @return Whether the copy was made: false, with an error logged, for no name or a name a scene already has.
+         * @facade Assets.CopyScene
+         */
+        bool CopyScene(const CallContext& context, AssetsScripting& assets, std::string_view name)
+        {
+            const NativeGuard guard(context, assets.warnings);
+            AssetStore* store = StoreFor(guard);
+            if (store == nullptr || !FreeSceneName(context.GetApp(), "Assets.CopyScene", name))
+            {
+                return false;
+            }
+            App& app = context.GetApp();
+            (void)store->CopyScene(app, app.GetActiveScene(), name, PlaceThrough(context.Changes()));
+            return true;
+        }
+
+        /**
+         * @brief Writes the active scene to the scene file `path`, an asset path (AssetStore::SaveScene). Each entity
+         * with no id is given the one the save mints when the change buffer plays back, so a later save keeps it.
+         * @param[out] result How the save went, and what it wrote and left out; Failed when nothing was written.
+         * @return Whether the file was written, wholly or in part.
+         * @facade Assets.SaveScene returns result
+         */
+        bool SaveScene(const CallContext& context, AssetsScripting& assets, std::string_view path,
+                       ScriptSceneSaveResult* result)
+        {
+            result->status = SaveStatus::Failed;
+            const NativeGuard guard(context, assets.warnings);
+            AssetStore* store = StoreFor(guard);
+            if (store == nullptr)
+            {
+                return false;
+            }
+            const SceneSaveResult saved =
+                store->SaveScene(context.GetApp().GetActiveScene(), path, PlaceThrough(context.Changes()));
+            *result = ScriptResultOf(saved);
+            return saved.status != SaveStatus::Failed;
+        }
+
+        /**
+         * @brief Writes the subtree `root` tops in the active scene to the scene file `path` as a scene of its own
+         * (AssetStore::SaveScene of a subtree): a prefab from a selection. Ids are minted and given as the whole
+         * scene's save gives them.
+         * @param[out] result How the save went, and what it wrote and left out; Failed when nothing was written.
+         * @return Whether the file was written, wholly or in part: false for a root that is not alive, or is tagged
+         * Transient.
+         * @facade Assets.SaveScene returns result
+         */
+        bool SaveSubtree(const CallContext& context, AssetsScripting& assets, const Entity* root, std::string_view path,
+                         ScriptSceneSaveResult* result)
+        {
+            result->status = SaveStatus::Failed;
+            const NativeGuard guard(context, assets.warnings);
+            AssetStore* store = StoreFor(guard);
+            const std::optional<Entity> top = store != nullptr ? guard.Alive(*root) : std::nullopt;
+            if (!top)
+            {
+                return false;
+            }
+            const SceneSaveResult saved =
+                store->SaveScene(context.GetApp().GetActiveScene(), *top, path, PlaceThrough(context.Changes()));
+            *result = ScriptResultOf(saved);
+            return saved.status != SaveStatus::Failed;
+        }
+
+        /**
+         * @brief Merges the scene file `path`, an asset path, into the active scene, its top-level entities appended
+         * under `parent`, or at the top for no entity (AssetStore::LoadSceneInto). The file is read now, and its
+         * entities are added when the change buffer plays back, after the calling system; they go at the top if
+         * `parent` has died by then. The file's resources are not applied: the scene's own stand.
+         * @param[out] result How the read went, and what it read and could not; Failed when nothing will be added.
+         * @return Whether the entities will be added: false for a parent that is not alive, or a file that is missing
+         * or is no scene.
+         * @facade Assets.LoadSceneInto returns result
+         */
+        bool LoadSceneInto(const CallContext& context, AssetsScripting& assets, std::string_view path,
+                           const Entity* parent, ScriptSceneLoadResult* result)
+        {
+            result->status = LoadStatus::Failed;
+            const NativeGuard guard(context, assets.warnings);
+            AssetStore* store = StoreFor(guard);
+            if (store == nullptr)
+            {
+                return false;
+            }
+            const bool parented = parent->GetId() != Entity::Null;
+            const std::optional<Entity> under = parented ? guard.Alive(*parent) : std::nullopt;
+            if (parented && !under)
+            {
+                return false;
+            }
+            // C++'s LoadSceneInto reads the file, into a scene of the native's own, which it may change now; the store
+            // merges that into the active scene at playback, as C++'s SpawnModel's tree is recorded into it.
+            auto scratch = std::make_shared<Scene>(std::string(path));
+            const SceneLoadResult read = store->LoadSceneInto(*scratch, path);
+            *result = ScriptResultOf(read);
+            if (read.status == LoadStatus::Failed)
+            {
+                return false;
+            }
+            const std::optional<std::uint32_t> parentId =
+                under ? std::optional<std::uint32_t>(under->GetId()) : std::nullopt;
+            context.Changes().RecordCall([scratch, parentId](App& app) {
+                AssetStore* playing = app.TryGetResource<AssetStore>();
+                if (playing == nullptr)
+                {
+                    return;
+                }
+                Scene& scene = app.GetActiveScene();
+                EntityList& entities = scene.GetEntityList();
+                const Entity merged =
+                    parentId && entities.HasEntity(*parentId) ? entities.GetEntity(*parentId) : Entity{};
+                (void)playing->MergeScene(scene, *scratch, merged);
+            });
             return true;
         }
     } // namespace AssetsNatives
