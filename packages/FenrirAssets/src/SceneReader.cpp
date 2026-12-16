@@ -1408,13 +1408,13 @@ namespace Fenrir
         return ReadSceneFile(path, [&]() -> Scene& { return scene; }, parent, Detail::SceneRead::Merge);
     }
 
-    Scene& AssetStore::CopyScene(App& app, Scene& scene, std::string_view name)
+    Scene& AssetStore::CopyScene(App& app, Scene& scene, std::string_view name, const PlaceEntityId& placeId)
     {
         // The writer and the reader a save then a load would run, joined by the tree in memory: no file, no read of
         // the store's source for the scene, and nothing recorded for hot reload.
         const std::string named(scene.GetName());
         Ser::Value envelope;
-        WriteSceneTree(scene, std::nullopt, named, envelope);
+        WriteSceneTree(scene, std::nullopt, named, envelope, placeId);
         Scene* made = nullptr;
         ReadSceneTree(envelope, named, {}, named,
                       [&]() -> Scene& {
@@ -1425,6 +1425,16 @@ namespace Fenrir
         // The whole scene always writes, and the reader accepts what the writer writes; were either to refuse, the
         // copy is the new scene left empty, the refusal logged.
         return made != nullptr ? *made : app.CreateScene(std::string(name));
+    }
+
+    SceneLoadResult AssetStore::MergeScene(Scene& scene, Scene& source, Entity parent)
+    {
+        // CopyScene's writer and reader, the reader merging as LoadSceneInto's does.
+        const std::string named(source.GetName());
+        Ser::Value envelope;
+        WriteSceneTree(source, std::nullopt, named, envelope, {});
+        return ReadSceneTree(envelope, named, {}, named, [&]() -> Scene& { return scene; }, parent,
+                             Detail::SceneRead::Merge, {});
     }
 
     InstanceResult AssetStore::Instantiate(Scene& scene, std::string_view path, Entity parent)

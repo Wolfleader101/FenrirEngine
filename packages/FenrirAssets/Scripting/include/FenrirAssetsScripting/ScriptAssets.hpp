@@ -10,6 +10,7 @@
 
 #include <cstdint>
 
+#include "FenrirAssets/AssetStore.hpp"
 #include "FenrirAssets/ShaderContainer.hpp"
 #include "FenrirMath/Math.hpp"
 
@@ -56,5 +57,63 @@ namespace Fenrir
         Math::Vec4 value{0.0f};
         /** @brief A texture parameter's default. Unused for a number. */
         DefaultTexture texture = DefaultTexture::White;
+    };
+
+    // C#'s SceneLoadResult (named so in the binding's [names]): FenrirAssets's SceneLoadResult without the scene, the
+    // roots and the diagnostics, which the store has logged. A caller that needs the roots loads under an entity it
+    // made.
+    /**
+     * @brief What `Assets.LoadScene` and `Assets.LoadSceneInto` give back: how the load went, and what it read and
+     * could not. Each count is FenrirAssets's SceneLoadResult's.
+     */
+    struct ScriptSceneLoadResult
+    {
+        /**
+         * @brief Succeeded when the whole file loaded; Partial when it loaded with something to report (logged);
+         * Failed when nothing was made or merged.
+         */
+        LoadStatus status = LoadStatus::Succeeded;
+        /** @brief The entities made: a block apiece, and every entity an instance block expanded to. */
+        std::int32_t entities = 0;
+        /** @brief The instance blocks left out with an error, for instancing the file being read. */
+        std::int32_t entitiesSkipped = 0;
+        /** @brief The components added and filled. */
+        std::int32_t components = 0;
+        /** @brief The components of a type the app lacks, kept opaque so a save writes them back. */
+        std::int32_t unknownComponentsKept = 0;
+        /** @brief The values left at their defaults: keys naming no field, and values that could not be read. */
+        std::int32_t fieldsDropped = 0;
+        /** @brief The entity and asset handle values left empty, for naming nothing. */
+        std::int32_t referencesEmptied = 0;
+        /** @brief The file's resources left unapplied: of a type the app lacks, or every one on a merge. */
+        std::int32_t resourcesSkipped = 0;
+    };
+
+    // C#'s SceneSaveResult (named so in the binding's [names]): FenrirAssets's SceneSaveResult without the
+    // diagnostics, which the store has logged.
+    /**
+     * @brief What `Assets.SaveScene` gives back: how the save went, and what it wrote and left out. Each count is
+     * FenrirAssets's SceneSaveResult's.
+     */
+    struct ScriptSceneSaveResult
+    {
+        /**
+         * @brief Succeeded when the file was written whole; Partial when it was written with references written null
+         * or a kept component left out (logged); Failed when nothing was written.
+         */
+        SaveStatus status = SaveStatus::Succeeded;
+        /** @brief The entities written, one block apiece. */
+        std::int32_t entitiesWritten = 0;
+        /** @brief The components written. */
+        std::int32_t componentsWritten = 0;
+        /** @brief The entities left out: each tagged Transient, and every entity below one. */
+        std::int32_t entitiesSkipped = 0;
+        /** @brief The components of written entities left out: undescribed and transient ones, and those a block
+         * spells. */
+        std::int32_t componentsSkipped = 0;
+        /** @brief The components a load kept opaque that could not be written back. */
+        std::int32_t keptComponentsLost = 0;
+        /** @brief The references written null for want of a target the file can name. */
+        std::int32_t nullReferences = 0;
     };
 } // namespace Fenrir

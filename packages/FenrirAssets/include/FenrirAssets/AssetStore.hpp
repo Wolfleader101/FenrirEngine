@@ -447,6 +447,14 @@ namespace Fenrir
     };
 
     /**
+     * @brief Where SaveScene and CopyScene put an id they mint for an entity that has no `EntityId`, given the entity
+     * and the id. Empty, the id is added to the entity at once. A caller that may not change the scene's structure now
+     * (a native function, ADR-0029) records the add instead: the file or the copy holds the id either way, and the
+     * entity has it once the add is made.
+     */
+    using PlaceEntityId = std::function<void(Entity entity, EntityId id)>;
+
+    /**
      * @brief What AssetStore::SaveScene gives back (ADR-0078, ADR-0079): how it went, what it wrote, what it left out,
      * and the diagnostics. Named apart from a data asset's SaveResult, whose file holds no entities.
      */
@@ -1038,7 +1046,9 @@ namespace Fenrir
          *
          * Each written entity without an `EntityId`, and each whose id another entity written before it already has,
          * is given a newly minted one that no entity of the scene has, so the save changes the scene and a later save
-         * keeps its ids. Left out, and
+         * keeps its ids. One with no `EntityId` is given its id through `placeId` when there is one (PlaceEntityId),
+         * at once otherwise; one whose id repeats has its `EntityId` set at once either way, which changes no
+         * structure. Left out, and
          * counted with no diagnostic: entities tagged `Transient` and every entity below them; `Relationship`, which
          * `parent` and the order spell; `EntityId` and `Instance`, which `id` and `instance` spell; undescribed
          * components; and components of a `@transient` type. A `@transient` field is left out by the bridge, uncounted.
@@ -1053,7 +1063,7 @@ namespace Fenrir
          * The write is atomic, as Save's is. Refused with a logged error, and nothing written, for `path` absolute,
          * climbing out of the root, or naming a sub-asset (`#`).
          */
-        SceneSaveResult SaveScene(Scene& scene, std::string_view path);
+        SceneSaveResult SaveScene(Scene& scene, std::string_view path, const PlaceEntityId& placeId = {});
 
         /**
          * @brief Writes the subtree `root` tops in `scene` to the scene file `path` as its own scene, as SaveScene
@@ -1061,15 +1071,15 @@ namespace Fenrir
          * with no `parent`, and its blocks are the subtree's, depth-first; `resources` is `{}`, since the scene's
          * resources are not the subtree's.
          *
-         * Ids are minted as SaveScene mints them, for the subtree's entities only, and never one another entity of the
-         * scene has. An `entity` field naming an entity outside the subtree (its parent, a sibling, or one tagged
-         * Transient) is written `null`, with a warning, and counted in `nullReferences`; a null entity is its default,
-         * left out.
+         * Ids are minted, and placed through `placeId`, as SaveScene mints and places them, for the subtree's
+         * entities only, and never one another entity of the scene has. An `entity` field naming an entity outside the
+         * subtree (its parent, a sibling, or one tagged Transient) is written `null`, with a warning, and counted in
+         * `nullReferences`; a null entity is its default, left out.
          *
          * Refused with a logged error, and nothing written, as SaveScene is, and also for `root` not a live entity of
          * `scene`, or tagged `Transient`, which a scene file never holds.
          */
-        SceneSaveResult SaveScene(Scene& scene, Entity root, std::string_view path);
+        SceneSaveResult SaveScene(Scene& scene, Entity root, std::string_view path, const PlaceEntityId& placeId = {});
 
         /**
          * @brief Reads the scene file `path`, an asset path relative to the asset root (`level1.scene.json5`), into a
@@ -1144,15 +1154,31 @@ namespace Fenrir
          * transient and undescribed components, and transient fields. An instance copies as an instance, its source
          * expanded afresh and the diff the writer finds applied to it; an `entity` field naming an entity the copy
          * does not hold is left empty, and an asset handle field loads its asset again with the copy as its owner. As
-         * a save does, it mints an `EntityId` for every copied entity of `scene` that lacks one, so the call changes
-         * `scene` and both scenes give each entity the same id.
+         * a save does, it mints an `EntityId` for every copied entity of `scene` that lacks one, placed through
+         * `placeId` as SaveScene places it, so the call changes `scene` and both scenes give each entity the same id.
          *
          * No file is written, and the scene is not read from the store's source; an instance's source still is, as
          * any expansion reads one. Nothing is recorded for hot reload: the copy is no file's scene. What the write and
          * read report is logged, under `scene`'s name as the path. As LoadScene, a `name` another scene has already
          * makes a second scene of that name. Synchronous, on the main thread.
          */
-        Scene& CopyScene(App& app, Scene& scene, std::string_view name);
+        Scene& CopyScene(App& app, Scene& scene, std::string_view name, const PlaceEntityId& placeId = {});
+
+        /**
+         * @brief Merges `source` into `scene`, which exists, with no disk: what saving `source` with SaveScene and
+         * reading the file into `scene` with LoadSceneInto would give, as CopyScene is a save and a load. The deferred
+         * LoadSceneInto (ADR-0029): a caller that may not change `scene` now reads the file into a scene of its own,
+         * which it may change, and merges that once it may change `scene`.
+         *
+         * So the merge is LoadSceneInto's: `source`'s top-level entities are appended under `parent`, or at the top
+         * when it is empty, or with an error when it is no live entity of `scene`; `source`'s resources are not
+         * applied, each counted in `resourcesSkipped`; and an id an entity of `scene` already has is re-minted. What a
+         * scene file never holds (Transient entities, transient and undescribed components) is dropped, as CopyScene
+         * drops it, and an instance merges as an instance, its source expanded afresh. An entity of `source` with no
+         * id is minted one at once. What the write and the read report is logged, under `source`'s name as the path.
+         * Nothing is recorded for hot reload. Synchronous, on the main thread.
+         */
+        SceneLoadResult MergeScene(Scene& scene, Scene& source, Entity parent = {});
 
         /**
          * @brief Places the scene or model file `path` into `scene` as one instance (ADR-0080): its entities, made
@@ -1485,14 +1511,16 @@ namespace Fenrir
          * @brief Both SaveScene doors: writes the subtree `root` tops, or the whole scene when `root` is empty, to
          * `path`.
          */
-        SceneSaveResult WriteSceneFile(Scene& scene, std::optional<Entity> root, std::string_view path);
+        SceneSaveResult WriteSceneFile(Scene& scene, std::optional<Entity> root, std::string_view path,
+                                       const PlaceEntityId& placeId);
         /**
          * @brief The writer behind SaveScene and CopyScene: writes the subtree `root` tops, or the whole scene when
-         * `root` is empty, into `envelope` as a scene file's whole tree, reporting under `named`. Failed, with
-         * `envelope` untouched, when `root` is no live entity of the scene or is tagged `Transient`.
+         * `root` is empty, into `envelope` as a scene file's whole tree, reporting under `named`. An id minted for an
+         * entity with none is placed through `placeId`, at once when it is empty. Failed, with `envelope` untouched,
+         * when `root` is no live entity of the scene or is tagged `Transient`.
          */
         SceneSaveResult WriteSceneTree(Scene& scene, std::optional<Entity> root, const std::string& named,
-                                       Serialisation::Value& envelope);
+                                       Serialisation::Value& envelope, const PlaceEntityId& placeId);
         /** @brief Logs that saving `scene` to `named` failed for `message`, and records it in `result` as Failed. */
         void FailSceneWrite(const Scene& scene, const std::string& named, std::string message, SceneSaveResult& result);
         /**

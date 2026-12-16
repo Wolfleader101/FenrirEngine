@@ -356,17 +356,19 @@ namespace Fenrir
         };
     } // namespace
 
-    SceneSaveResult AssetStore::SaveScene(Scene& scene, std::string_view path)
+    SceneSaveResult AssetStore::SaveScene(Scene& scene, std::string_view path, const PlaceEntityId& placeId)
     {
-        return WriteSceneFile(scene, std::nullopt, path);
+        return WriteSceneFile(scene, std::nullopt, path, placeId);
     }
 
-    SceneSaveResult AssetStore::SaveScene(Scene& scene, Entity root, std::string_view path)
+    SceneSaveResult AssetStore::SaveScene(Scene& scene, Entity root, std::string_view path,
+                                          const PlaceEntityId& placeId)
     {
-        return WriteSceneFile(scene, root, path);
+        return WriteSceneFile(scene, root, path, placeId);
     }
 
-    SceneSaveResult AssetStore::WriteSceneFile(Scene& scene, std::optional<Entity> root, std::string_view path)
+    SceneSaveResult AssetStore::WriteSceneFile(Scene& scene, std::optional<Entity> root, std::string_view path,
+                                               const PlaceEntityId& placeId)
     {
         const std::string named(path);
         std::filesystem::path target;
@@ -377,7 +379,7 @@ namespace Fenrir
             return result;
         }
         Ser::Value envelope;
-        SceneSaveResult result = WriteSceneTree(scene, root, named, envelope);
+        SceneSaveResult result = WriteSceneTree(scene, root, named, envelope, placeId);
         if (result.status == SaveStatus::Failed)
         {
             return result;
@@ -399,7 +401,7 @@ namespace Fenrir
     }
 
     SceneSaveResult AssetStore::WriteSceneTree(Scene& scene, std::optional<Entity> root, const std::string& named,
-                                               Ser::Value& envelope)
+                                               Ser::Value& envelope, const PlaceEntityId& placeId)
     {
         SceneSaveResult result;
         const auto fail = [&](std::string message) -> SceneSaveResult {
@@ -489,6 +491,10 @@ namespace Fenrir
                 if (entity.HasComponent<EntityId>())
                 {
                     entity.GetComponent<EntityId>() = id;
+                }
+                else if (placeId)
+                {
+                    placeId(entity, id);
                 }
                 else
                 {

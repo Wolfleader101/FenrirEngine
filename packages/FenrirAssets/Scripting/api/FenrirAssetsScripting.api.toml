@@ -5,12 +5,18 @@
 headers = [
     "../include/FenrirAssetsScripting/ScriptAssets.hpp",
     "../../include/FenrirAssets/AssetHandle.hpp",
+    "../../include/FenrirAssets/AssetStore.hpp",
     "../../include/FenrirAssets/MaterialData.hpp",
     "../../../FenrirMath/include/FenrirMath/Colour.hpp",
 ]
 
 [types]
 "Fenrir::ScriptShaderParameter" = "shared-struct"
+# The scene doors' results, flat (the serialisation csharp spec's "Scenes from C#"), and the statuses they hold.
+"Fenrir::ScriptSceneLoadResult" = "shared-struct"
+"Fenrir::ScriptSceneSaveResult" = "shared-struct"
+"Fenrir::LoadStatus" = "enum"
+"Fenrir::SaveStatus" = "enum"
 # The kind-generic natives' handle, mirrored internal (FenrirAssets.binding.toml's internal-structs).
 "Fenrir::ScriptAssetHandle" = "shared-struct"
 # Held by no field, but taken by the natives: described all the same.

@@ -484,4 +484,65 @@ internal static unsafe partial class AssetsNative
     [NativeFunction]
     public static partial bool FindReference(ReadOnlySpan<char> target, ReadOnlySpan<char> path,
                                              out NativeAssetHandle handle);
+
+    /// <summary>
+    /// Reads the scene file `path`, an asset path, into a new scene called `name`, at once and inactive
+    /// (AssetStore::LoadScene); activate it with `Scenes.SetActive(name)`. A file that changes on disk patches the
+    /// scene, as it does one C++ loaded.
+    /// </summary>
+    /// <param name="result">How the load went, and what it read and could not; Failed when no scene was made.</param>
+    /// <returns>
+    /// Whether a scene was made: false, with an error logged, for no name, a name a scene already has, or a file that
+    /// is missing or is no scene.
+    /// </returns>
+    [NativeFunction]
+    public static partial bool LoadScene(ReadOnlySpan<char> path, ReadOnlySpan<char> name, out SceneLoadResult result);
+
+    /// <summary>
+    /// Copies the active scene into a new scene called `name`, at once and inactive, with no disk
+    /// (AssetStore::CopyScene): what saving it and loading the file would give. The active scene's entities that have
+    /// no id are given the ones the copy mints when the change buffer plays back.
+    /// </summary>
+    /// <returns>
+    /// Whether the copy was made: false, with an error logged, for no name or a name a scene already has.
+    /// </returns>
+    [NativeFunction]
+    public static partial bool CopyScene(ReadOnlySpan<char> name);
+
+    /// <summary>
+    /// Writes the active scene to the scene file `path`, an asset path (AssetStore::SaveScene). Each entity with no id
+    /// is given the one the save mints when the change buffer plays back, so a later save keeps it.
+    /// </summary>
+    /// <param name="result">How the save went, and what it wrote and left out; Failed when nothing was written.</param>
+    /// <returns>Whether the file was written, wholly or in part.</returns>
+    [NativeFunction]
+    public static partial bool SaveScene(ReadOnlySpan<char> path, out SceneSaveResult result);
+
+    /// <summary>
+    /// Writes the subtree `root` tops in the active scene to the scene file `path` as a scene of its own
+    /// (AssetStore::SaveScene of a subtree): a prefab from a selection. Ids are minted and given as the whole scene's
+    /// save gives them.
+    /// </summary>
+    /// <param name="result">How the save went, and what it wrote and left out; Failed when nothing was written.</param>
+    /// <returns>
+    /// Whether the file was written, wholly or in part: false for a root that is not alive, or is tagged Transient.
+    /// </returns>
+    [NativeFunction]
+    public static partial bool SaveSubtree(in Entity root, ReadOnlySpan<char> path, out SceneSaveResult result);
+
+    /// <summary>
+    /// Merges the scene file `path`, an asset path, into the active scene, its top-level entities appended under
+    /// `parent`, or at the top for no entity (AssetStore::LoadSceneInto). The file is read now, and its entities are
+    /// added when the change buffer plays back, after the calling system; they go at the top if `parent` has died by
+    /// then. The file's resources are not applied: the scene's own stand.
+    /// </summary>
+    /// <param name="result">
+    /// How the read went, and what it read and could not; Failed when nothing will be added.
+    /// </param>
+    /// <returns>
+    /// Whether the entities will be added: false for a parent that is not alive, or a file that is missing or is no
+    /// scene.
+    /// </returns>
+    [NativeFunction]
+    public static partial bool LoadSceneInto(ReadOnlySpan<char> path, in Entity parent, out SceneLoadResult result);
 }

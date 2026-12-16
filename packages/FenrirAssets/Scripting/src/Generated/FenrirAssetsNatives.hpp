@@ -68,6 +68,11 @@ namespace Fenrir::AssetsNatives
     bool SaveDataAssetTo(const Fenrir::CallContext&, Fenrir::AssetsScripting&, const Fenrir::ScriptAssetHandle* handle, std::string_view path);
     std::int32_t ReferencePath(const Fenrir::CallContext&, Fenrir::AssetsScripting&, std::string_view target, const Fenrir::ScriptAssetHandle* handle, char16_t* path, std::int32_t capacity);
     bool FindReference(const Fenrir::CallContext&, Fenrir::AssetsScripting&, std::string_view target, std::string_view path, Fenrir::ScriptAssetHandle* handle);
+    bool LoadScene(const Fenrir::CallContext&, Fenrir::AssetsScripting&, std::string_view path, std::string_view name, Fenrir::ScriptSceneLoadResult* result);
+    bool CopyScene(const Fenrir::CallContext&, Fenrir::AssetsScripting&, std::string_view name);
+    bool SaveScene(const Fenrir::CallContext&, Fenrir::AssetsScripting&, std::string_view path, Fenrir::ScriptSceneSaveResult* result);
+    bool SaveSubtree(const Fenrir::CallContext&, Fenrir::AssetsScripting&, const Fenrir::Entity* root, std::string_view path, Fenrir::ScriptSceneSaveResult* result);
+    bool LoadSceneInto(const Fenrir::CallContext&, Fenrir::AssetsScripting&, std::string_view path, const Fenrir::Entity* parent, Fenrir::ScriptSceneLoadResult* result);
 } // namespace Fenrir::AssetsNatives
 
 namespace Fenrir::Generated

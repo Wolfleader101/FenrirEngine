@@ -2035,6 +2035,167 @@
           "doc": "The asset's handle, of no stated kind; the empty handle when none is loaded."
         }
       ]
+    },
+    {
+      "name": "LoadScene",
+      "namespace": "Fenrir::AssetsNatives",
+      "source": "../src/AssetsScripting.cpp",
+      "state": "Fenrir::AssetsScripting",
+      "doc": "Reads the scene file `path`, an asset path, into a new scene called `name`, at once and inactive (AssetStore::LoadScene); activate it with `Scenes.SetActive(name)`. A file that changes on disk patches the scene, as it does one C++ loaded.",
+      "facade": "Assets.LoadScene",
+      "facadeReturns": "result",
+      "returns": {
+        "type": "bool",
+        "kind": "bool",
+        "doc": "Whether a scene was made: false, with an error logged, for no name, a name a scene already has, or a file that is missing or is no scene."
+      },
+      "parameters": [
+        {
+          "name": "path",
+          "type": "std::string_view",
+          "kind": "string"
+        },
+        {
+          "name": "name",
+          "type": "std::string_view",
+          "kind": "string"
+        },
+        {
+          "name": "result",
+          "type": "Fenrir::ScriptSceneLoadResult*",
+          "kind": "pointer",
+          "pointee": "Fenrir::ScriptSceneLoadResult",
+          "pointeeKind": "struct",
+          "output": true,
+          "doc": "How the load went, and what it read and could not; Failed when no scene was made."
+        }
+      ]
+    },
+    {
+      "name": "CopyScene",
+      "namespace": "Fenrir::AssetsNatives",
+      "source": "../src/AssetsScripting.cpp",
+      "state": "Fenrir::AssetsScripting",
+      "doc": "Copies the active scene into a new scene called `name`, at once and inactive, with no disk (AssetStore::CopyScene): what saving it and loading the file would give. The active scene's entities that have no id are given the ones the copy mints when the change buffer plays back.",
+      "facade": "Assets.CopyScene",
+      "returns": {
+        "type": "bool",
+        "kind": "bool",
+        "doc": "Whether the copy was made: false, with an error logged, for no name or a name a scene already has."
+      },
+      "parameters": [
+        {
+          "name": "name",
+          "type": "std::string_view",
+          "kind": "string"
+        }
+      ]
+    },
+    {
+      "name": "SaveScene",
+      "namespace": "Fenrir::AssetsNatives",
+      "source": "../src/AssetsScripting.cpp",
+      "state": "Fenrir::AssetsScripting",
+      "doc": "Writes the active scene to the scene file `path`, an asset path (AssetStore::SaveScene). Each entity with no id is given the one the save mints when the change buffer plays back, so a later save keeps it.",
+      "facade": "Assets.SaveScene",
+      "facadeReturns": "result",
+      "returns": {
+        "type": "bool",
+        "kind": "bool",
+        "doc": "Whether the file was written, wholly or in part."
+      },
+      "parameters": [
+        {
+          "name": "path",
+          "type": "std::string_view",
+          "kind": "string"
+        },
+        {
+          "name": "result",
+          "type": "Fenrir::ScriptSceneSaveResult*",
+          "kind": "pointer",
+          "pointee": "Fenrir::ScriptSceneSaveResult",
+          "pointeeKind": "struct",
+          "output": true,
+          "doc": "How the save went, and what it wrote and left out; Failed when nothing was written."
+        }
+      ]
+    },
+    {
+      "name": "SaveSubtree",
+      "namespace": "Fenrir::AssetsNatives",
+      "source": "../src/AssetsScripting.cpp",
+      "state": "Fenrir::AssetsScripting",
+      "doc": "Writes the subtree `root` tops in the active scene to the scene file `path` as a scene of its own (AssetStore::SaveScene of a subtree): a prefab from a selection. Ids are minted and given as the whole scene's save gives them.",
+      "facade": "Assets.SaveScene",
+      "facadeReturns": "result",
+      "returns": {
+        "type": "bool",
+        "kind": "bool",
+        "doc": "Whether the file was written, wholly or in part: false for a root that is not alive, or is tagged Transient."
+      },
+      "parameters": [
+        {
+          "name": "root",
+          "type": "const Fenrir::Entity*",
+          "kind": "pointer",
+          "pointee": "Fenrir::Entity",
+          "pointeeKind": "struct",
+          "const": true
+        },
+        {
+          "name": "path",
+          "type": "std::string_view",
+          "kind": "string"
+        },
+        {
+          "name": "result",
+          "type": "Fenrir::ScriptSceneSaveResult*",
+          "kind": "pointer",
+          "pointee": "Fenrir::ScriptSceneSaveResult",
+          "pointeeKind": "struct",
+          "output": true,
+          "doc": "How the save went, and what it wrote and left out; Failed when nothing was written."
+        }
+      ]
+    },
+    {
+      "name": "LoadSceneInto",
+      "namespace": "Fenrir::AssetsNatives",
+      "source": "../src/AssetsScripting.cpp",
+      "state": "Fenrir::AssetsScripting",
+      "doc": "Merges the scene file `path`, an asset path, into the active scene, its top-level entities appended under `parent`, or at the top for no entity (AssetStore::LoadSceneInto). The file is read now, and its entities are added when the change buffer plays back, after the calling system; they go at the top if `parent` has died by then. The file's resources are not applied: the scene's own stand.",
+      "facade": "Assets.LoadSceneInto",
+      "facadeReturns": "result",
+      "returns": {
+        "type": "bool",
+        "kind": "bool",
+        "doc": "Whether the entities will be added: false for a parent that is not alive, or a file that is missing or is no scene."
+      },
+      "parameters": [
+        {
+          "name": "path",
+          "type": "std::string_view",
+          "kind": "string"
+        },
+        {
+          "name": "parent",
+          "type": "const Fenrir::Entity*",
+          "kind": "pointer",
+          "pointee": "Fenrir::Entity",
+          "pointeeKind": "struct",
+          "const": true
+        },
+        {
+          "name": "result",
+          "type": "Fenrir::ScriptSceneLoadResult*",
+          "kind": "pointer",
+          "pointee": "Fenrir::ScriptSceneLoadResult",
+          "pointeeKind": "struct",
+          "output": true,
+          "doc": "How the read went, and what it read and could not; Failed when nothing will be added."
+        }
+      ]
     }
   ]
 }

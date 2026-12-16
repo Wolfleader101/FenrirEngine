@@ -5,8 +5,12 @@
 namespace = "Fenrir.Assets"
 # Named so the bindings that use this one (FenrirRenderer's, whose components hold asset handles) can read them.
 descriptions = ["../../api/FenrirAssets.api.json", "FenrirAssetsScripting.api.json"]
-# FenrirMath's colour is the math binding's: named as Fenrir.Math's, never mirrored here.
-uses = ["../../../FenrirScripting/api/FenrirMath.binding.toml"]
+# FenrirMath's colour is the math binding's, and the entity the scene natives take the built-in binding's: named as
+# theirs, never mirrored here.
+uses = [
+    "../../../FenrirScripting/api/FenrirScripting.binding.toml",
+    "../../../FenrirScripting/api/FenrirMath.binding.toml",
+]
 # The scripting SDK's names are its defaults file's (FenrirScripting.binding-defaults.toml): this file states only what is this binding's.
 defaults = "../../../FenrirScripting/api/FenrirScripting.binding-defaults.toml"
 
@@ -66,6 +70,8 @@ tags = "[assets][scripting][bindings]"
 "Fenrir::ScriptShaderParameter" = "ShaderParameter"
 "Fenrir::ScriptAssetOwner" = "AssetOwner"
 "Fenrir::ScriptAssetHandle" = "NativeAssetHandle"
+"Fenrir::ScriptSceneLoadResult" = "SceneLoadResult"
+"Fenrir::ScriptSceneSaveResult" = "SceneSaveResult"
 
 # The native functions behind Assets, Materials and Shaders: tools/describe-api's natives mode reads every function in
 # `sources` taking `context` first (with the extension's state second) into FenrirAssets.natives.json, and this binding

@@ -18,6 +18,7 @@
 #include "AssetsScriptingApp.hpp"
 
 #include "FenrirECS/Entity.hpp"
+#include "FenrirECS/EntityId.hpp"
 #include "FenrirECS/EntityList.hpp"
 #include "FenrirECS/TypeAttachments.hpp"
 #include "FenrirTypes/TypeRegistry.hpp"
@@ -89,6 +90,46 @@ namespace
         return 0;
     }
 } // namespace
+
+TEST_CASE("SaveScene from C# writes the bytes C++ writes, a C# component by its full name",
+          "[assets-scripting][scenes]")
+{
+    ImageRoot root;
+    AssetsScriptingApp test(root.path);
+    const auto& types = test.Get().GetResource<TypeRegistry>();
+    const TypeDescription* tagged = types.Find(TaggedName);
+    const std::optional<ComponentType> component = ComponentType::ForName(types, TaggedName);
+    {
+        INFO("Admission should describe the C# component and attach its ComponentType");
+        REQUIRE(tagged != nullptr);
+        REQUIRE(component.has_value());
+    }
+    EntityList& entities = test.Get().GetActiveScene().GetEntityList();
+    Entity holder = entities.CreateEntity();
+    holder.AddComponent<EntityId>(*ParseEntityId("h0de3"));
+    auto* bytes = entities.Add(*component, holder.GetId())
+                      ? static_cast<std::byte*>(entities.Get(*component, holder.GetId()))
+                      : nullptr;
+    {
+        INFO("The C# component should be added through the ComponentType ForName gave");
+        REQUIRE(bytes != nullptr);
+    }
+    std::memcpy(bytes + OffsetOf(*tagged, "Label"), "banner", 7);
+
+    const std::string fromCSharp =
+        Text(test.scripting, "AssetsScriptFixture.SceneDoors", "Save", std::string_view("levels/csharp.scene.json5"));
+    const SceneSaveResult fromCpp = test.Store().SaveScene(test.Get().GetActiveScene(), "levels/cpp.scene.json5");
+
+    INFO(fromCSharp);
+    INFO("Both saves should succeed");
+    REQUIRE(fromCSharp.starts_with("Succeeded"));
+    REQUIRE(fromCpp.status == SaveStatus::Succeeded);
+    const std::string text = ReadText(root.path / "levels/csharp.scene.json5");
+    INFO(text);
+    INFO("C# should write C++'s bytes, holding the component under its full name");
+    REQUIRE(text == ReadText(root.path / "levels/cpp.scene.json5"));
+    REQUIRE(text.find("\"AssetsScriptFixture.Tagged\"") != std::string::npos);
+}
 
 TEST_CASE("the scene writer saves a C# component by its full name, leaving its transient field out",
           "[assets-scripting][scenes]")
