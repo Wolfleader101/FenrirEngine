@@ -549,3 +549,210 @@ TEST_CASE("Instancing under a parent of another scene reports an error and puts 
     REQUIRE_FALSE(ParentOf(player.root).IsValid());
     REQUIRE(FindDiagnostic(player.load.diagnostics, "no live entity") != nullptr);
 }
+
+TEST_CASE("FindInInstance finds a nested instance's root in the outer instance's scope by its id in the outer source",
+          "[assets][scenes][instances][find]")
+{
+    TempRoot root;
+    CopySources(root);
+    DataApp test({root.Path()});
+    Fenrir::Scene& scene = test.app.CreateScene("Host");
+    const InstanceResult squad = test.store.Instantiate(scene, "prefabs/squad.scene.json5");
+
+    const Entity player = test.store.FindInInstance(scene, squad.root, Id("a1pha"));
+
+    INFO("the squad's scope does not hold the nested player's root by its id in the squad's file");
+    REQUIRE(SourceOf(player) == PlayerPath);
+}
+
+TEST_CASE("FindInInstance finds an entity inside a nested instance through that instance's root",
+          "[assets][scenes][instances][find]")
+{
+    TempRoot root;
+    CopySources(root);
+    DataApp test({root.Path()});
+    Fenrir::Scene& scene = test.app.CreateScene("Host");
+    const InstanceResult squad = test.store.Instantiate(scene, "prefabs/squad.scene.json5");
+    const Entity player = squad.Find(Id("a1pha"));
+
+    const Entity sword = test.store.FindInInstance(scene, player, Id("m9x1p"));
+
+    INFO("the player's sword is not found through the player's root by its id in the player's file");
+    REQUIRE(NameOf(sword) == "Sword");
+    REQUIRE(ParentOf(sword) == player);
+}
+
+TEST_CASE("FindInInstance does not look inside a nested instance from the outer instance's root",
+          "[assets][scenes][instances][find]")
+{
+    TempRoot root;
+    CopySources(root);
+    DataApp test({root.Path()});
+    Fenrir::Scene& scene = test.app.CreateScene("Host");
+    const InstanceResult squad = test.store.Instantiate(scene, "prefabs/squad.scene.json5");
+
+    INFO("the sword's id is the player's file's, scoped by the player's root, so the squad's root finds nothing by it");
+    REQUIRE_FALSE(test.store.FindInInstance(scene, squad.root, Id("m9x1p")).IsValid());
+}
+
+TEST_CASE("FindInInstance gives the null entity for an id no entity of the instance's scope holds",
+          "[assets][scenes][instances][find]")
+{
+    TempRoot root;
+    CopySources(root);
+    DataApp test({root.Path()});
+    Fenrir::Scene& scene = test.app.CreateScene("Host");
+    const InstanceResult player = test.store.Instantiate(scene, PlayerPath);
+
+    INFO("an unknown id finds nothing");
+    REQUIRE_FALSE(test.store.FindInInstance(scene, player.root, Id("zzzzz")).IsValid());
+}
+
+TEST_CASE("FindInInstance gives the null entity for a root that tops no instance", "[assets][scenes][instances][find]")
+{
+    TempRoot root;
+    CopySources(root);
+    DataApp test({root.Path()});
+    Fenrir::Scene& scene = test.app.CreateScene("Host");
+    const InstanceResult player = test.store.Instantiate(scene, PlayerPath);
+    const Entity sword = player.Find(Id("m9x1p"));
+
+    INFO("the sword is inside the instance but tops none, and found something by an id");
+    REQUIRE_FALSE(test.store.FindInInstance(scene, sword, Id("m9x1p")).IsValid());
+}
+
+TEST_CASE("FindInInstance gives the null entity for a root that is no live entity of the scene",
+          "[assets][scenes][instances][find]")
+{
+    TempRoot root;
+    CopySources(root);
+    DataApp test({root.Path()});
+    Fenrir::Scene& scene = test.app.CreateScene("Host");
+    Fenrir::Scene& other = test.app.CreateScene("Other");
+    const InstanceResult player = test.store.Instantiate(scene, PlayerPath);
+
+    INFO("a root of another scene, or the null entity, found something");
+    REQUIRE_FALSE(test.store.FindInInstance(other, player.root, Id("m9x1p")).IsValid());
+    REQUIRE_FALSE(test.store.FindInInstance(scene, Entity{}, Id("m9x1p")).IsValid());
+}
+
+TEST_CASE("Instancing into a root given makes it the instance's root: a scene file's single root block fills it",
+          "[assets][scenes][instances][given-root]")
+{
+    TempRoot root;
+    CopySources(root);
+    DataApp test({root.Path()});
+    Fenrir::Scene& scene = test.app.CreateScene("Host");
+    const Entity mount = Spawn(scene, "Mount");
+    const Entity given = scene.GetEntityList().CreateEntity();
+    const InstanceResult reference = test.store.Instantiate(test.app.CreateScene("Reference"), PlayerPath);
+
+    const InstanceResult player = test.store.Instantiate(scene, PlayerPath, mount, given);
+
+    {
+        INFO("the given entity is the root, under the mount, marked with the source and holding the file root's "
+             "components");
+        REQUIRE(player.root == given);
+        REQUIRE(ParentOf(given) == mount);
+        REQUIRE(SourceOf(given) == PlayerPath);
+        REQUIRE(NameOf(given) == "Player");
+        REQUIRE(given.GetComponent<AssetsTest::Health>().current == 75);
+        REQUIRE_FALSE(given.HasComponent<Fenrir::EntityId>());
+    }
+    {
+        INFO("its counts are those of an instance with a root of its own");
+        REQUIRE(player.load.status == reference.load.status);
+        REQUIRE(player.load.entities == reference.load.entities);
+        REQUIRE(player.load.components == reference.load.components);
+    }
+    INFO("the root is found by its id in the file, and the sword's field names it");
+    REQUIRE(player.Find(Id("d4e5f")) == given);
+    REQUIRE(ChildNames(given) == std::vector<std::string>{"Sword", "Shield"});
+    REQUIRE(player.Find(Id("m9x1p")).GetComponent<AssetsTest::Follower>().target == given);
+}
+
+TEST_CASE("Instancing a scene file with several roots into a root given makes it the root named after the file",
+          "[assets][scenes][instances][given-root]")
+{
+    TempRoot root;
+    CopySources(root);
+    DataApp test({root.Path()});
+    Fenrir::Scene& scene = test.app.CreateScene("Host");
+    const Entity given = scene.GetEntityList().CreateEntity();
+
+    const InstanceResult pair = test.store.Instantiate(scene, "prefabs/pair.scene.json5", {}, given);
+
+    INFO("the given entity holds both of the file's roots, named after the file, and is counted");
+    REQUIRE(pair.root == given);
+    REQUIRE(NameOf(given) == "pair");
+    REQUIRE(SourceOf(given) == "prefabs/pair.scene.json5");
+    REQUIRE(ChildNames(given) == std::vector<std::string>{"Left", "Right"});
+    REQUIRE(pair.load.entities == 3);
+    REQUIRE(EntityCount(scene) == 3);
+}
+
+TEST_CASE("Instancing a variant into a root given makes it the root of the variant and of its base",
+          "[assets][scenes][instances][given-root][variants]")
+{
+    TempRoot root;
+    CopySources(root);
+    root.Copy(Fixtures() / "twobytwo.hdr", "sky/day.hdr");
+    root.Copy(Fixtures() / "scenes" / "tower.scene.json5", "prefabs/tower.scene.json5");
+    root.Copy(Fixtures() / "scenes" / "watchtower.scene.json5", "prefabs/watchtower.scene.json5");
+    DataApp test({root.Path()});
+    Fenrir::Scene& scene = test.app.CreateScene("Host");
+    const Entity given = scene.GetEntityList().CreateEntity();
+
+    const InstanceResult watchtower = test.store.Instantiate(scene, "prefabs/watchtower.scene.json5", {}, given);
+
+    INFO("the given entity is the root, named by the variant, marked with it, and holding the base's entities");
+    REQUIRE(watchtower.load.status == LoadStatus::Succeeded);
+    REQUIRE(watchtower.root == given);
+    REQUIRE(NameOf(given) == "Watchtower");
+    REQUIRE(SourceOf(given) == "prefabs/watchtower.scene.json5");
+    REQUIRE(ChildNames(given) == std::vector<std::string>{"Gate", "Flag", "Guard", "Player"});
+    REQUIRE(watchtower.Find(Id("g4te1")).GetComponent<AssetsTest::Follower>().speed == 7.0f);
+}
+
+TEST_CASE("Instancing a model into a root given makes it the spawn's root, named after the file",
+          "[assets][scenes][instances][given-root][models]")
+{
+    TempRoot root;
+    CopySources(root);
+    DataApp test({root.Path()});
+    Fenrir::Scene& scene = test.app.CreateScene("Host");
+    const Entity mount = Spawn(scene, "Mount");
+    const Entity given = scene.GetEntityList().CreateEntity();
+
+    const InstanceResult model = test.store.Instantiate(scene, ModelPath, mount, given);
+
+    INFO("the given entity is the root, under the mount, holding the model's nodes, and no other entity is left over");
+    REQUIRE(model.load.status == LoadStatus::Succeeded);
+    REQUIRE(model.root == given);
+    REQUIRE(model.load.roots == std::vector<Entity>{given});
+    REQUIRE(ParentOf(given) == mount);
+    REQUIRE(NameOf(given) == "scene");
+    REQUIRE(SourceOf(given) == ModelPath);
+    REQUIRE(ParentOf(model.Find(Fenrir::ModelEntityId(1))) == given);
+    REQUIRE(EntityCount(scene) == 1 + model.load.entities);
+}
+
+TEST_CASE("Instancing into a root given that has a parent is refused, with an error and nothing added",
+          "[assets][scenes][instances][given-root]")
+{
+    TempRoot root;
+    CopySources(root);
+    DataApp test({root.Path()});
+    Fenrir::Scene& scene = test.app.CreateScene("Host");
+    const Entity holder = Spawn(scene, "Holder");
+    const Entity given = Spawn(scene, "Given", holder);
+
+    const InstanceResult player = test.store.Instantiate(scene, PlayerPath, {}, given);
+
+    INFO("the instance is Failed, with no root, and the scene holds only what it held");
+    REQUIRE(player.load.status == LoadStatus::Failed);
+    REQUIRE_FALSE(player.root.IsValid());
+    REQUIRE(FindDiagnostic(player.load.diagnostics, "root given") != nullptr);
+    REQUIRE(EntityCount(scene) == 2);
+    REQUIRE_FALSE(given.HasComponent<Fenrir::Instance>());
+}

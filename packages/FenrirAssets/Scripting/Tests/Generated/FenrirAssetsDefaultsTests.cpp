@@ -74,6 +74,12 @@ TEST_CASE("C#'s new MaterialTexture() has C++'s Fenrir::MaterialTexture{} defaul
     CheckDefaults<Fenrir::MaterialTexture>(Fenrir::ScriptingProbe::Component(app.scripting), "MaterialTexture");
 }
 
+TEST_CASE("C#'s new InstanceResult() has C++'s Fenrir::ScriptInstanceResult{} defaults, field by field", "[assets][scripting][bindings]")
+{
+    Fenrir::Testing::AssetsScriptingApp app;
+    CheckDefaults<Fenrir::ScriptInstanceResult>(Fenrir::ScriptingProbe::Component(app.scripting), "InstanceResult");
+}
+
 TEST_CASE("C#'s new SceneLoadResult() has C++'s Fenrir::ScriptSceneLoadResult{} defaults, field by field", "[assets][scripting][bindings]")
 {
     Fenrir::Testing::AssetsScriptingApp app;

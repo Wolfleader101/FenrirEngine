@@ -1197,8 +1197,29 @@ namespace Fenrir
          * an asset path over 255 bytes is refused, Failed, with `root` null and nothing added. A `parent` that is no
          * live entity of `scene` is reported with an error, and the root goes at the top. Synchronous, on the main
          * thread.
+         *
+         * `root`, when given, is the entity to make the instance's root, in place of one the instance makes: an entity
+         * of `scene` with no parent and no children, which a caller made beforehand to hand out before the instance
+         * is placed (a scripting change buffer's reserved entity, ADR-0029). It is completed afresh (its Name,
+         * Transform and Relationship reset), then filled as the root above would be: from the file's single root
+         * block, as the variant's root of a file whose single root is an instance, as the root named after a file of
+         * several roots, or as the model's root, the spawn's own root then destroyed. In a file whose single root block
+         * is joined at the top by a block whose `parent` names nothing, `root` holds that root block and is one of the
+         * roots below the new root named after the file, so `result.root` is not `root`. A `root` that is no live
+         * entity of `scene`, has a parent or children, or tops an instance already is refused, Failed, with an error
+         * and nothing added. When the source does not load, `root` is left as it was.
          */
-        InstanceResult Instantiate(Scene& scene, std::string_view path, Entity parent = {});
+        InstanceResult Instantiate(Scene& scene, std::string_view path, Entity parent = {}, Entity root = {});
+
+        /**
+         * @brief The entity of the instance `root` tops in `scene` whose id in the instance's source is `id`
+         * (ADR-0080 §2): one of the instance's own scope, every entity below the root down to, and including, each
+         * nested instance's root. An entity inside a nested instance is found through that instance's root, as a
+         * slash path's segments are; InstanceResult::Find also gives the root by its source id, which this does not.
+         * The null entity for an id no entity of the scope holds, or for a `root` that is no live entity of `scene` or
+         * tops no instance. Reads only.
+         */
+        [[nodiscard]] Entity FindInInstance(Scene& scene, Entity root, EntityId id);
 
         /**
          * @brief Unlinks the instance `root` tops in `scene` from its source (ADR-0080 §8), one level: its `Instance`
@@ -1498,15 +1519,18 @@ namespace Fenrir
          * then fills the scene `makeScene` gives, called once the file is known to be a scene, so a refused file makes
          * none. The file's roots go under `parent` (the top when empty), and its `resources` and ids are treated as
          * `read` says. While it reads, the file is on the store's chain of scene files being read, so an instance block
-         * naming one on the chain is refused.
+         * naming one on the chain is refused. An instance read given `rootInto` fills it from the file's single root
+         * block, as ReadSceneTree does.
          */
         SceneLoadResult ReadSceneFile(std::string_view path, const std::function<Scene&()>& makeScene, Entity parent,
-                                      Detail::SceneRead read, std::unordered_set<std::uint64_t>* fileIds = nullptr);
+                                      Detail::SceneRead read, std::unordered_set<std::uint64_t>* fileIds = nullptr,
+                                      Entity rootInto = {});
         /**
          * @brief Instantiate's work, and an instance block's in the reader: expands the source `path` at the top of
-         * `scene` and marks its root, which the caller then places.
+         * `scene` and marks its root, which the caller then places. The root is `into` when it is given, an entity of
+         * `scene` with no parent or children (Instantiate's `root`).
          */
-        InstanceResult ExpandInstance(Scene& scene, std::string_view path);
+        InstanceResult ExpandInstance(Scene& scene, std::string_view path, Entity into = {});
         /**
          * @brief Both SaveScene doors: writes the subtree `root` tops, or the whole scene when `root` is empty, to
          * `path`.
@@ -1530,13 +1554,14 @@ namespace Fenrir
          * located at `fileKey`, and a refusal is logged naming `named`. `result` holds what came before, the parse's
          * diagnostics. When `fileIds` is given, the read puts in it the ids the file's blocks hold; for a patch it
          * holds those of the file's last read on the way in, and an entity of one of them the file no longer has is
-         * destroyed.
+         * destroyed. An instance read given `rootInto` (ExpandInstance's `into`) gives it to the file's single root
+         * block, or, when that block is an instance, to that instance's expansion.
          */
         SceneLoadResult ReadSceneTree(Serialisation::Value& tree, std::string_view named, const std::string& assetPath,
                                       const std::string& fileKey, const std::function<Scene&()>& makeScene,
                                       Entity parent, Detail::SceneRead read, SceneLoadResult result,
                                       std::unordered_set<std::uint64_t>* fileIds = nullptr,
-                                      std::optional<std::uint64_t>* rootId = nullptr);
+                                      std::optional<std::uint64_t>* rootId = nullptr, Entity rootInto = {});
         /** @brief Logs that loading the scene `named` failed for `diagnostic`, and records it in `result` as Failed. */
         void FailSceneRead(std::string_view named, Serialisation::Diagnostic diagnostic, SceneLoadResult& result);
         /**

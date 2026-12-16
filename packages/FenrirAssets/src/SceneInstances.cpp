@@ -1,5 +1,6 @@
 // Scene instances' diffs (ADR-0080 §4, §8): the baselines the scene writer compares a live instance with, the match
-// between the two by key, and AssetStore::Unpack, which unlinks an instance so its subtree saves verbatim.
+// between the two by key; AssetStore::FindInInstance, an entity of an instance by its id in the source; and
+// AssetStore::Unpack, which unlinks an instance so its subtree saves verbatim.
 
 #include "SceneInstances.hpp"
 
@@ -165,6 +166,15 @@ namespace Fenrir::Detail
 
 namespace Fenrir
 {
+    Entity AssetStore::FindInInstance(Scene& scene, Entity root, EntityId id)
+    {
+        if (!Detail::LiveIn(scene.GetEntityList(), root) || !root.HasComponent<Instance>())
+        {
+            return {};
+        }
+        return Detail::FindInInstance(root, id);
+    }
+
     bool AssetStore::Unpack(Scene& scene, Entity root)
     {
         EntityList& entities = scene.GetEntityList();

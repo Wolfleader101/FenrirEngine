@@ -8,6 +8,7 @@
 #include <optional>
 #include <source_location>
 #include <span>
+#include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -18,6 +19,7 @@
 #include "FenrirECS/Entity.hpp"
 #include "FenrirECS/EntityId.hpp"
 #include "FenrirECS/EntityList.hpp"
+#include "FenrirECS/SceneComponents.hpp"
 #include "FenrirMath/Colour.hpp"
 #include "FenrirScene/Scene.hpp"
 #include "FenrirScripting/Enumerator.hpp"
@@ -258,6 +260,21 @@ namespace Fenrir
                     .componentsSkipped = CountOf(saved.componentsSkipped),
                     .keptComponentsLost = CountOf(saved.keptComponentsLost),
                     .nullReferences = CountOf(saved.nullReferences)};
+        }
+
+        // An instance's result as C# reads it: its load's status and counts, with no root, which is the caller's to
+        // give.
+        ScriptInstanceResult ScriptResultOf(const InstanceResult& instanced)
+        {
+            const ScriptSceneLoadResult load = ScriptResultOf(instanced.load);
+            return {.status = load.status,
+                    .entities = load.entities,
+                    .entitiesSkipped = load.entitiesSkipped,
+                    .components = load.components,
+                    .unknownComponentsKept = load.unknownComponentsKept,
+                    .fieldsDropped = load.fieldsDropped,
+                    .referencesEmptied = load.referencesEmptied,
+                    .resourcesSkipped = load.resourcesSkipped};
         }
 
         // Whether `name` may name a new scene, as Scenes.Create asks: false, with an error naming `door`, for no name
@@ -1262,8 +1279,10 @@ namespace Fenrir
         // beside FenrirScripting's Scenes facade. LoadScene and CopyScene make a scene at once, inactive, as
         // Scenes.Create does: no system runs on it, so it is safe mid-frame, and the caller activates it with
         // Scenes.SetActive. The others read or change the active scene, which a native may not change structurally
-        // (ADR-0029): a save's minted ids are added through the change buffer, and LoadSceneInto reads the file into a
-        // scratch scene now and merges that into the active scene when the buffer plays back.
+        // (ADR-0029): a save's minted ids are added through the change buffer, LoadSceneInto reads the file into a
+        // scratch scene now and merges that into the active scene when the buffer plays back, Instantiate reads its
+        // source into a scratch scene now and places the instance at a root the buffer reserved when it plays back,
+        // and Unpack unlinks then. FindInInstance only reads.
 
         /**
          * @brief Reads the scene file `path`, an asset path, into a new scene called `name`, at once and inactive
@@ -1416,6 +1435,163 @@ namespace Fenrir
                 }
                 (void)playing->MergeScene(scene, *scratch, merged);
             });
+            return true;
+        }
+
+        /**
+         * @brief Places the scene or model file `path`, an asset path, into the active scene as one instance under
+         * `parent`, or at the top for no entity (AssetStore::Instantiate). The source is read now, for its counts, and
+         * the instance's root is reserved now: alive at once, so it can be given components or parented in the same
+         * call, it becomes the instance's root when the change buffer plays back, after the calling system, as the
+         * source is read again into it. Changes to the root recorded after this call play back after it is placed. The
+         * instance goes at the top if `parent` has died by then; if the source no longer loads then, the root is
+         * destroyed.
+         * @param[out] result How the source read, what it read and could not, and the instance's root; Failed, with no
+         * root, when nothing will be placed.
+         * @return Whether the instance will be placed: false for a parent that is not alive, or a source that is
+         * missing or is no scene or model.
+         * @facade Assets.Instantiate returns result
+         */
+        bool Instantiate(const CallContext& context, AssetsScripting& assets, std::string_view path,
+                         const Entity* parent, ScriptInstanceResult* result)
+        {
+            result->status = LoadStatus::Failed;
+            const NativeGuard guard(context, assets.warnings);
+            AssetStore* store = StoreFor(guard);
+            if (store == nullptr)
+            {
+                return false;
+            }
+            const bool parented = parent->GetId() != Entity::Null;
+            const std::optional<Entity> under = parented ? guard.Alive(*parent) : std::nullopt;
+            if (parented && !under)
+            {
+                return false;
+            }
+            // C++'s Instantiate reads the source, into a scene of the native's own, which it may change now. That scene
+            // lives until playback, so a model it loaded stays loaded for the instance placed then.
+            auto scratch = std::make_shared<Scene>(std::string(path));
+            const InstanceResult read = store->Instantiate(*scratch, path);
+            *result = ScriptResultOf(read);
+            if (read.load.status == LoadStatus::Failed)
+            {
+                return false;
+            }
+            const ChangeBuffer changes = context.Changes();
+            const std::uint32_t root = changes.CreateEntity();
+            result->root = context.Entities().HandleOf(root);
+            const std::optional<std::uint32_t> parentId =
+                under ? std::optional<std::uint32_t>(under->GetId()) : std::nullopt;
+            changes.RecordCall([scratch, source = std::string(path), root, parentId](App& app) {
+                AssetStore* playing = app.TryGetResource<AssetStore>();
+                if (playing == nullptr)
+                {
+                    return;
+                }
+                Scene& scene = app.GetActiveScene();
+                EntityList& entities = scene.GetEntityList();
+                if (!entities.HasEntity(root))
+                {
+                    app.Logger()->Warn("Assets.Instantiate: the root reserved for {} was destroyed before the instance "
+                                       "was placed, so nothing is placed",
+                                       source);
+                    return;
+                }
+                Entity under;
+                if (parentId && entities.HasEntity(*parentId))
+                {
+                    under = entities.GetEntity(*parentId);
+                }
+                else if (parentId)
+                {
+                    app.Logger()->Warn("Assets.Instantiate: the parent of {} was destroyed before the instance was "
+                                       "placed, so it goes at the top",
+                                       source);
+                }
+                const Entity reserved = entities.GetEntity(root);
+                const InstanceResult placed = playing->Instantiate(scene, source, under, reserved);
+                if (!placed.root.IsValid())
+                {
+                    // The source stopped loading since the call (the store logged why): the reserved root goes, as
+                    // nothing was placed.
+                    entities.DestroyEntity(reserved);
+                }
+                else if (placed.root != reserved)
+                {
+                    app.Logger()->Warn("Assets.Instantiate: a block of {} names a parent it lacks, so the root given "
+                                       "holds its root block, not the instance",
+                                       source);
+                }
+            });
+            return true;
+        }
+
+        /**
+         * @brief Unlinks the instance `root` tops in the active scene from its source, one level (AssetStore::Unpack),
+         * when the change buffer plays back, after the calling system: each entity of the instance's own scope is
+         * given a fresh id then, and a later save writes the subtree verbatim, a block per entity. A root Instantiate
+         * reserved in the same system tops no instance until then, so it is unpacked in a later one.
+         * @return Whether the unpack will be made: false for a root that is not alive, or, with an error logged, one
+         * that tops no instance now.
+         * @facade Assets.Unpack
+         */
+        bool Unpack(const CallContext& context, AssetsScripting& assets, const Entity* root)
+        {
+            const NativeGuard guard(context, assets.warnings);
+            AssetStore* store = StoreFor(guard);
+            const std::optional<Entity> top = store != nullptr ? guard.Alive(*root) : std::nullopt;
+            if (!top)
+            {
+                return false;
+            }
+            if (!top->HasComponent<Instance>())
+            {
+                context.GetApp().Logger()->Error("Assets.Unpack: entity {} tops no instance", top->GetId());
+                return false;
+            }
+            context.Changes().RecordCall([unpacked = top->GetId()](App& app) {
+                if (AssetStore* playing = app.TryGetResource<AssetStore>())
+                {
+                    // One destroyed or unpacked since is refused there, with its error.
+                    Scene& scene = app.GetActiveScene();
+                    (void)playing->Unpack(scene, scene.GetEntityList().HandleOf(unpacked));
+                }
+            });
+            return true;
+        }
+
+        /**
+         * @brief The entity of the instance `root` tops in the active scene whose id in the instance's source is
+         * `sourceId`, spelled as the source file spells it (`m9x1p`) (AssetStore::FindInInstance): one below the root,
+         * down to and including each nested instance's root. An entity inside a nested instance is found through that
+         * instance's root.
+         * @param[out] found The entity; no entity (C#'s Entity.None) when none of the instance's scope holds the id,
+         * when `root` tops no instance, or when `sourceId` is no entity id (warned).
+         * @return Whether an entity was found: false for a root that is not alive too.
+         * @facade Assets.FindInInstance returns found
+         */
+        bool FindInInstance(const CallContext& context, AssetsScripting& assets, const Entity* root,
+                            std::string_view sourceId, Entity* found)
+        {
+            const NativeGuard guard(context, assets.warnings);
+            AssetStore* store = StoreFor(guard);
+            const std::optional<Entity> top = store != nullptr ? guard.Alive(*root) : std::nullopt;
+            if (!top)
+            {
+                return false;
+            }
+            const std::optional<EntityId> id = ParseEntityId(sourceId);
+            if (!id)
+            {
+                guard.Warn("the source id given is no entity id: one to twelve lower-case Crockford base32 characters");
+                return false;
+            }
+            const Entity entity = store->FindInInstance(context.GetApp().GetActiveScene(), *top, *id);
+            if (!entity.IsValid())
+            {
+                return false;
+            }
+            *found = entity;
             return true;
         }
     } // namespace AssetsNatives

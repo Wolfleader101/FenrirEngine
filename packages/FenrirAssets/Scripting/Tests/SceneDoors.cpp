@@ -1,7 +1,9 @@
 // The scene doors from C# (the serialisation csharp spec's "Scenes from C#"): Assets.LoadScene and Assets.CopyScene
 // make a scene at once, not active, which Scenes.SetActive activates at the end of the frame; Assets.SaveScene writes
 // the active scene, the ids it mints added through the change buffer; Assets.LoadSceneInto reads its file at once and
-// adds its entities to the active scene when the change buffer plays back. Each compares what C# gave with what the
+// adds its entities to the active scene when the change buffer plays back; Assets.Instantiate reads its source at once
+// and places the instance at the root it reserved when the change buffer plays back, Assets.Unpack unlinks one then,
+// and Assets.FindInInstance finds an entity of one by its id in the source. Each compares what C# gave with what the
 // same call gives from C++. A test that saves does so into a temporary asset root of its own.
 
 #include <catch2/catch_test_macros.hpp>
@@ -24,6 +26,7 @@
 #include "FenrirECS/Entity.hpp"
 #include "FenrirECS/EntityId.hpp"
 #include "FenrirECS/EntityList.hpp"
+#include "FenrirECS/SceneComponents.hpp"
 #include "FenrirScene/Scene.hpp"
 
 namespace
@@ -34,7 +37,10 @@ namespace
 
     constexpr const char* SceneDoorsType = "AssetsScriptFixture.SceneDoors";
     constexpr const char* SceneMergerType = "AssetsScriptFixture.SceneMerger";
+    constexpr const char* InstanceDoorsType = "AssetsScriptFixture.InstanceDoors";
+    constexpr const char* InstancePlacerType = "AssetsScriptFixture.InstancePlacer";
     constexpr std::string_view LevelPath = "scenes/level1.scene.json5";
+    constexpr std::string_view PlayerPath = "scenes/player.scene.json5";
 
     // C#'s LoadStatus and SaveStatus by name, as C#'s enum spells them.
     template <typename Status>
@@ -127,6 +133,18 @@ namespace
             entity.AddComponent<EntityId>(*ParseEntityId(id));
         }
         return entity;
+    }
+
+    // The active scene's entity `id`, as C# gave it.
+    Entity ActiveEntity(App& app, std::uint32_t id)
+    {
+        return app.GetActiveScene().GetEntityList().HandleOf(id);
+    }
+
+    // The source an instance's root names; empty for an entity that tops no instance.
+    std::string SourceOf(const Entity& entity)
+    {
+        return entity.HasComponent<Instance>() ? std::string(entity.GetComponent<Instance>().source) : std::string();
     }
 } // namespace
 
@@ -356,4 +374,183 @@ TEST_CASE("LoadSceneInto from C# under a parent destroyed before playback merges
     INFO("The file's root was dropped, or not put at the top, when its parent died before the merge");
     REQUIRE(NamesOf(test.Get().GetActiveScene()).count("Level") == 1);
     REQUIRE(NamesOf(test.Get().GetActiveScene()).count("Mount") == 0);
+}
+
+TEST_CASE("Instantiate from C# gives C++'s counts at once", "[assets][scripting][scenes][instances]")
+{
+    AssetsScriptingApp test;
+    const InstanceResult fromCpp = test.Store().Instantiate(test.Get().CreateScene("Reference"), PlayerPath);
+
+    const std::string fromCSharp = test.Text(InstanceDoorsType, "Instantiate", PlayerPath);
+
+    INFO("C#'s result differs from C++'s for the same source");
+    REQUIRE(fromCSharp == Summary(fromCpp.load));
+}
+
+TEST_CASE("Instantiate from C# places the instance at the root it reserved when the change buffer plays back",
+          "[assets][scripting][scenes][instances]")
+{
+    AssetsScriptingApp test;
+    const Entity mount = Spawn(test.Get(), "Mount");
+
+    const std::string result = test.Text(InstanceDoorsType, "InstantiateUnder", PlayerPath, mount.GetId());
+    const Entity root = ActiveEntity(test.Get(), test.Call<std::uint32_t>(InstanceDoorsType, "Root"));
+    INFO(result);
+    {
+        INFO("No root was reserved, or the instance was placed before the change buffer played back");
+        REQUIRE(root.GetId() != Entity::Null);
+        REQUIRE(ChildNames(mount).empty());
+    }
+    test.ApplyChanges();
+
+    INFO("The reserved root is not the player's instance root under the mount, holding its children");
+    REQUIRE(ChildNames(mount) == std::vector<std::string>{"Player"});
+    REQUIRE(SourceOf(root) == PlayerPath);
+    REQUIRE(ChildNames(root) == std::vector<std::string>{"Sword", "Shield"});
+}
+
+TEST_CASE("Instantiate from inside a C# system places the instance after the system, giving C++'s counts",
+          "[assets][scripting][scenes][instances]")
+{
+    AssetsScriptingApp test;
+    const Entity mount = Spawn(test.Get(), "Mount");
+    const InstanceResult fromCpp = test.Store().Instantiate(test.Get().CreateScene("Reference"), PlayerPath);
+    test.Call<void>(InstancePlacerType, "Arm", PlayerPath, mount.GetId());
+
+    test.Frame();
+
+    const std::uint32_t root = test.Call<std::uint32_t>(InstanceDoorsType, "Root");
+    INFO("The system's call gave other counts than C++'s, or its root is not the instance's under the mount");
+    REQUIRE(test.Text(InstancePlacerType, "Result") == Summary(fromCpp.load));
+    REQUIRE(SourceOf(ActiveEntity(test.Get(), root)) == PlayerPath);
+    REQUIRE(ChildNames(mount) == std::vector<std::string>{"Player"});
+}
+
+TEST_CASE("FindInInstance from C# finds an inner entity of an instance a C# system placed, by its source id",
+          "[assets][scripting][scenes][instances]")
+{
+    AssetsScriptingApp test;
+    const Entity mount = Spawn(test.Get(), "Mount");
+    test.Call<void>(InstancePlacerType, "Arm", PlayerPath, mount.GetId());
+    test.Frame();
+    const std::uint32_t root = test.Call<std::uint32_t>(InstanceDoorsType, "Root");
+    const Entity sword = test.Store().FindInInstance(test.Get().GetActiveScene(), ActiveEntity(test.Get(), root),
+                                                     *ParseEntityId("m9x1p"));
+
+    const std::uint32_t found = test.Call<std::uint32_t>(InstanceDoorsType, "Find", root, std::string_view("m9x1p"));
+
+    INFO("C#'s FindInInstance did not find the sword C++ finds");
+    REQUIRE(sword.IsValid());
+    REQUIRE(found == sword.GetId());
+}
+
+TEST_CASE("FindInInstance from C# gives no entity for an id the instance lacks",
+          "[assets][scripting][scenes][instances]")
+{
+    AssetsScriptingApp test;
+    const InstanceResult player = test.Store().Instantiate(test.Get().GetActiveScene(), PlayerPath);
+
+    INFO("An id no entity of the instance holds found one");
+    REQUIRE(test.Call<std::uint32_t>(InstanceDoorsType, "Find", player.root.GetId(), std::string_view("zzzzz")) ==
+            Entity::Null);
+}
+
+TEST_CASE("FindInInstance from C# gives no entity for a source id that does not parse",
+          "[assets][scripting][scenes][instances]")
+{
+    AssetsScriptingApp test;
+    const InstanceResult player = test.Store().Instantiate(test.Get().GetActiveScene(), PlayerPath);
+
+    INFO("An id that is no entity id found an entity");
+    REQUIRE(test.Call<std::uint32_t>(InstanceDoorsType, "Find", player.root.GetId(), std::string_view("no id")) ==
+            Entity::Null);
+}
+
+TEST_CASE("Instantiate from C# of a source that does not load is Failed, reserving no root and adding nothing",
+          "[assets][scripting][scenes][instances]")
+{
+    AssetsScriptingApp test;
+    const std::size_t before = NamesOf(test.Get().GetActiveScene()).size();
+
+    const std::string result = test.Text(InstanceDoorsType, "Instantiate", std::string_view("scenes/none.scene.json5"));
+    test.ApplyChanges();
+
+    INFO(result);
+    INFO("The instance was not Failed, gave a root, or added an entity");
+    REQUIRE(result.starts_with("Failed"));
+    REQUIRE(test.Call<std::uint32_t>(InstanceDoorsType, "Root") == Entity::Null);
+    REQUIRE(NamesOf(test.Get().GetActiveScene()).size() == before);
+}
+
+TEST_CASE("Instantiate from C# under a parent destroyed before playback places the instance at the top",
+          "[assets][scripting][scenes][instances]")
+{
+    AssetsScriptingApp test;
+    Entity mount = Spawn(test.Get(), "Mount");
+    const std::string result = test.Text(InstanceDoorsType, "InstantiateUnder", PlayerPath, mount.GetId());
+    const Entity root = ActiveEntity(test.Get(), test.Call<std::uint32_t>(InstanceDoorsType, "Root"));
+    test.Get().GetActiveScene().GetEntityList().DestroyEntity(mount);
+
+    test.ApplyChanges();
+
+    INFO(result);
+    INFO("The instance was dropped, or not put at the top, when its parent died before playback");
+    REQUIRE(SourceOf(root) == PlayerPath);
+    REQUIRE_FALSE(root.GetComponent<Relationship>().parent.IsValid());
+}
+
+TEST_CASE("Unpack from C# unlinks the instance when the change buffer plays back",
+          "[assets][scripting][scenes][unpack]")
+{
+    AssetsScriptingApp test;
+    const InstanceResult player = test.Store().Instantiate(test.Get().GetActiveScene(), PlayerPath);
+
+    const bool unpacked = test.Call<bool>(InstanceDoorsType, "Unpack", player.root.GetId());
+    {
+        INFO("Unpack refused the instance's root, or unlinked it before the change buffer played back");
+        REQUIRE(unpacked);
+        REQUIRE(SourceOf(player.root) == PlayerPath);
+    }
+    test.ApplyChanges();
+
+    INFO("Once played back, the root still tops an instance");
+    REQUIRE(SourceOf(player.root).empty());
+}
+
+TEST_CASE("SaveScene from C# after Unpack from C# writes the unpacked instance verbatim, a block per entity",
+          "[assets][scripting][scenes][unpack]")
+{
+    EmptyRoot root;
+    // The player, and the icon its sword names, so the save has a target for every reference.
+    const fs::path fixtures = fs::absolute(FENRIR_ASSETS_FIXTURES);
+    fs::create_directories(root.path / "scenes");
+    fs::create_directories(root.path / "icons");
+    fs::copy_file(fixtures / PlayerPath, root.path / PlayerPath);
+    fs::copy_file(fixtures / "fourbytwo.png", root.path / "icons" / "sword.png");
+    AssetsScriptingApp test(root.path);
+    const InstanceResult player = test.Store().Instantiate(test.Get().GetActiveScene(), PlayerPath);
+    {
+        INFO("Unpack refused the instance's root");
+        REQUIRE(test.Call<bool>(InstanceDoorsType, "Unpack", player.root.GetId()));
+    }
+    test.ApplyChanges();
+
+    const std::string saved = test.Text(SceneDoorsType, "Save", std::string_view("unpacked.scene.json5"));
+
+    INFO(saved);
+    INFO("The save did not write the player, its sword and its shield as blocks of their own, or wrote an instance");
+    REQUIRE(saved.starts_with("Succeeded"));
+    const std::string bytes = ReadText(root.path / "unpacked.scene.json5");
+    REQUIRE(bytes.find("instance:") == std::string::npos);
+    REQUIRE(bytes.find("\"Sword\"") != std::string::npos);
+    REQUIRE(bytes.find("\"Shield\"") != std::string::npos);
+}
+
+TEST_CASE("Unpack from C# refuses an entity that tops no instance", "[assets][scripting][scenes][unpack]")
+{
+    AssetsScriptingApp test;
+    const Entity plain = Spawn(test.Get(), "Plain");
+
+    INFO("An entity that tops no instance was not refused");
+    REQUIRE_FALSE(test.Call<bool>(InstanceDoorsType, "Unpack", plain.GetId()));
 }

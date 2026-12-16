@@ -21,6 +21,7 @@ namespace Fenrir::Generated
                 Fenrir::MakeSharedStruct<Fenrir::LodSettings>("Fenrir.Assets.LodSettings"),
                 Fenrir::MakeSharedStruct<Fenrir::SamplerDescription>("Fenrir.Assets.SamplerDescription"),
                 Fenrir::MakeSharedStruct<Fenrir::MaterialTexture>("Fenrir.Assets.MaterialTexture"),
+                Fenrir::MakeSharedStruct<Fenrir::ScriptInstanceResult>("Fenrir.Assets.InstanceResult"),
                 Fenrir::MakeSharedStruct<Fenrir::ScriptSceneLoadResult>("Fenrir.Assets.SceneLoadResult"),
                 Fenrir::MakeSharedStruct<Fenrir::ScriptSceneSaveResult>("Fenrir.Assets.SceneSaveResult"),
                 Fenrir::MakeSharedStruct<Fenrir::ScriptShaderParameter>("Fenrir.Assets.ShaderParameter"),
@@ -84,6 +85,9 @@ namespace Fenrir::Generated
                 Fenrir::NativeFunction::Make<&Fenrir::ZeroingOutputs<&Fenrir::AssetsNatives::SaveScene, 3>::Call>("Fenrir.Assets.AssetsNative.SaveScene"),
                 Fenrir::NativeFunction::Make<&Fenrir::ZeroingOutputs<&Fenrir::AssetsNatives::SaveSubtree, 4>::Call>("Fenrir.Assets.AssetsNative.SaveSubtree"),
                 Fenrir::NativeFunction::Make<&Fenrir::ZeroingOutputs<&Fenrir::AssetsNatives::LoadSceneInto, 4>::Call>("Fenrir.Assets.AssetsNative.LoadSceneInto"),
+                Fenrir::NativeFunction::Make<&Fenrir::ZeroingOutputs<&Fenrir::AssetsNatives::Instantiate, 4>::Call>("Fenrir.Assets.AssetsNative.Instantiate"),
+                Fenrir::NativeFunction::Make<&Fenrir::AssetsNatives::Unpack>("Fenrir.Assets.AssetsNative.Unpack"),
+                Fenrir::NativeFunction::Make<&Fenrir::ZeroingOutputs<&Fenrir::AssetsNatives::FindInInstance, 4>::Call>("Fenrir.Assets.AssetsNative.FindInInstance"),
             };
         }
     } // namespace

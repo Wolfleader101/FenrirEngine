@@ -6,10 +6,11 @@ namespace Fenrir.Assets;
 // AddMesh, ReplaceMesh, the mesh levels of detail (GenerateLods, AddMeshLod, GetMeshLodErrors, GetMeshLodIndices),
 // AddRenderTarget, ResizeRenderTarget, AddImage, ReplaceImage and the instance lists' add, replace and reads are
 // generated (Generated/Assets.cs, from the natives' @facade marks in Scripting/src/AssetsScripting.cpp), each taking the
-// owner the native takes, and so are the scene doors, LoadScene, CopyScene, both SaveScenes and LoadSceneInto. This
-// part holds what a description cannot say: the class doc, the generic methods over the kind-generic natives (Load<T>
-// routing a data asset class to LoadDataAsset), and the overloads that default the owner to the active scene, an
-// instance list's colours to none, the level-of-detail settings to C++'s and LoadSceneInto's parent to none. The data
+// owner the native takes, and so are the scene doors, LoadScene, CopyScene, both SaveScenes, LoadSceneInto,
+// Instantiate, Unpack and FindInInstance. This part holds what a description cannot say: the class doc, the generic
+// methods over the kind-generic natives (Load<T> routing a data asset class to LoadDataAsset), and the overloads that
+// default the owner to the active scene, an instance list's colours to none, the level-of-detail settings to C++'s and
+// LoadSceneInto's and Instantiate's parent to none. The data
 // asset doors over the tree natives, TryGet<T>, Replace<T>, Add<T> and Save<T>, are DataAssets.cs's.
 
 /// <summary>
@@ -30,8 +31,10 @@ namespace Fenrir.Assets;
 /// Scenes load, copy and save here, beside <see cref="Scenes"/>. <c>LoadScene</c> and <c>CopyScene</c> make a new scene at
 /// once, not active; switch to it with <c>Scenes.SetActive</c>. <c>SaveScene</c> writes the active scene now, and the
 /// ids it mints for entities that had none are added after the calling system. <c>LoadSceneInto</c> reads its file now,
-/// so it can give its counts, and adds the entities to the active scene after the calling system. A failed scene door
-/// gives a result whose status is <c>Failed</c>.
+/// so it can give its counts, and adds the entities to the active scene after the calling system. <c>Instantiate</c> reads
+/// its source now too, and gives the instance's root at once: the instance is placed at that root after the calling
+/// system, when <c>FindInInstance</c> finds its entities by their ids in the source. <c>Unpack</c> unlinks an instance
+/// after the calling system. A failed scene door gives a result whose status is <c>Failed</c>.
 /// </para>
 /// </remarks>
 public static partial class Assets
@@ -82,6 +85,12 @@ public static partial class Assets
     /// of the active scene.
     /// </summary>
     public static SceneLoadResult LoadSceneInto(ReadOnlySpan<char> path) => LoadSceneInto(path, Entity.None);
+
+    /// <summary>
+    /// <see cref="Instantiate(ReadOnlySpan{char}, Entity)"/> with no parent: the instance's root goes at the top of the
+    /// active scene.
+    /// </summary>
+    public static InstanceResult Instantiate(ReadOnlySpan<char> path) => Instantiate(path, Entity.None);
 
     /// <summary><see cref="GenerateLods(AssetHandle{Mesh}, LodSettings)"/> with C++'s default <see cref="LodSettings"/>.</summary>
     public static bool GenerateLods(AssetHandle<Mesh> mesh) => GenerateLods(mesh, new LodSettings());
