@@ -135,6 +135,30 @@ namespace Fenrir
             return single;
         }
 
+        // Whether `root` may become an instance's root in `scene` (Instantiate's `root`): a live entity of the scene
+        // with no parent or children that tops no instance. One reserved and not yet completed has no Relationship,
+        // so neither.
+        bool FreeRoot(Scene& scene, const Entity& root)
+        {
+            if (!Detail::LiveIn(scene.GetEntityList(), root) || root.HasComponent<Instance>())
+            {
+                return false;
+            }
+            if (!root.HasComponent<Relationship>())
+            {
+                return true;
+            }
+            const Relationship& relationship = root.GetComponent<Relationship>();
+            return !relationship.parent.IsValid() && !relationship.firstChild.IsValid();
+        }
+
+        // A root an instance's expansion makes rather than reads: `into` (Instantiate's `root`) completed afresh when
+        // it is given, or else a new entity.
+        Entity MadeRoot(EntityList& entities, Entity into)
+        {
+            return into.IsValid() && entities.CompleteEntity(into.GetId()) ? into : entities.CreateEntity();
+        }
+
         // A block's id as its diagnostics name it: `?` when it has none that parses.
         std::string Spelled(const std::optional<EntityId>& id)
         {
@@ -285,7 +309,8 @@ namespace Fenrir
             Detail::SceneRead read = Detail::SceneRead::Load;
             const std::filesystem::path& assetRoot;
             const std::vector<std::string>& reading;
-            std::function<InstanceResult(std::string_view)> expand;
+            // Expands an instance's source, its root the entity given when there is one (ExpandInstance).
+            std::function<InstanceResult(std::string_view, Entity)> expand;
 
             // Each block's entity by its id's value: the first block holding an id.
             std::unordered_map<std::uint64_t, std::uint32_t> ids;
@@ -302,6 +327,10 @@ namespace Fenrir
             // For an instance re-patch (ADR-0081 §4): the instance's root, which the source's single root block fills
             // and which is never moved or destroyed.
             Entity scopeRoot;
+            // For an instance read into a root given (Instantiate's `root`): that root, and the file's single root
+            // block, which fills it, or whose instance's expansion it roots. Both empty for every other read.
+            Entity rootInto;
+            const Ser::Object* rootBlock = nullptr;
             // For a patch or a re-patch: reads a matched instance block's instance again from its source, its diff
             // then applied on top; whether the source read. Null for every other read.
             std::function<bool(Entity)> repatch;
@@ -895,13 +924,13 @@ namespace Fenrir
             }
 
             // Expands the source of the instance block `block` at the top of the scene, adding what its read found to
-            // this load's, and gives its root's entity, `expanded` when the source loaded. A source that does not load
-            // leaves the root alone, marked with `Instance`, with an error, and its diff unread: a save writes the
-            // block back naming its source alone.
+            // this load's, and gives its root's entity (`into`, when it is given), `expanded` when the source loaded.
+            // A source that does not load leaves the root alone, marked with `Instance`, with an error, and its diff
+            // unread: a save writes the block back naming its source alone.
             std::uint32_t Expand(const BlockInstance& instance, const Ser::Object& block, const Ser::Value& at,
-                                 const std::optional<EntityId>& id, bool& expanded)
+                                 const std::optional<EntityId>& id, bool& expanded, Entity into)
             {
-                InstanceResult inner = expand(instance.source);
+                InstanceResult inner = expand(instance.source, into);
                 AddInner(result, inner.load);
                 expanded = inner.root.IsValid();
                 if (expanded)
@@ -912,7 +941,7 @@ namespace Fenrir
                        std::format("entity `{}`: the instance's source `{}` did not load; the entity loads as the "
                                    "instance's root alone, so a save keeps the block",
                                    Spelled(id), instance.source));
-                Entity root = scene.GetEntityList().CreateEntity();
+                Entity root = MadeRoot(scene.GetEntityList(), into);
                 ++result.entities;
                 if (const std::optional<Instance> mark = Detail::InstanceOf(instance.source))
                 {
@@ -1038,9 +1067,13 @@ namespace Fenrir
                         }
                         bool expanded = false;
                         const std::optional<std::uint32_t> found = Matching(id, instance);
-                        const std::uint32_t entity = found      ? *found
-                                                     : instance ? Expand(*instance, block, element.value, id, expanded)
-                                                                : entities.ReserveEntity();
+                        // The root given goes to the file's single root block, filled as a reserved entity is.
+                        const Entity into = &block == rootBlock ? rootInto : Entity{};
+                        const std::uint32_t entity = found ? *found
+                                                     : instance
+                                                         ? Expand(*instance, block, element.value, id, expanded, into)
+                                                     : into.IsValid() ? into.GetId()
+                                                                      : entities.ReserveEntity();
                         if (found)
                         {
                             matched.insert(*found);
@@ -1322,7 +1355,7 @@ namespace Fenrir
                            Detail::SceneRead::Patch,
                            m_state->root,
                            m_state->scenesReading,
-                           [&](std::string_view source) { return ExpandInstance(scene, source); }};
+                           [&](std::string_view source, Entity into) { return ExpandInstance(scene, source, into); }};
         // The host's blocks by id, the first of each.
         std::unordered_map<std::uint64_t, Ser::Element*> blocks;
         if (Ser::Value* listed = data->AsObject().Find("entities");
@@ -1437,9 +1470,20 @@ namespace Fenrir
                              Detail::SceneRead::Merge, {});
     }
 
-    InstanceResult AssetStore::Instantiate(Scene& scene, std::string_view path, Entity parent)
+    InstanceResult AssetStore::Instantiate(Scene& scene, std::string_view path, Entity parent, Entity root)
     {
-        InstanceResult result = ExpandInstance(scene, path);
+        if (root.HasEntityList() && !FreeRoot(scene, root))
+        {
+            InstanceResult refused;
+            refused.load.status = LoadStatus::Failed;
+            Detail::Record({.severity = Ser::DiagnosticSeverity::Error,
+                            .path = std::string(path),
+                            .message = "the root given is no live entity of the scene instanced into, has a parent or "
+                                       "children, or tops an instance already; nothing is instanced"},
+                           *m_state->logger, refused.load.diagnostics);
+            return refused;
+        }
+        InstanceResult result = ExpandInstance(scene, path, root);
         if (!result.root.IsValid())
         {
             return result;
@@ -1460,7 +1504,7 @@ namespace Fenrir
         return result;
     }
 
-    InstanceResult AssetStore::ExpandInstance(Scene& scene, std::string_view path)
+    InstanceResult AssetStore::ExpandInstance(Scene& scene, std::string_view path, Entity into)
     {
         InstanceResult result;
         std::string assetPath;
@@ -1500,7 +1544,7 @@ namespace Fenrir
             }
             // The read refused the file and logged why; the instance adds nothing more.
             result.load = ReadSceneFile(
-                assetPath, [&]() -> Scene& { return scene; }, {}, Detail::SceneRead::Instance, &scope.ids);
+                assetPath, [&]() -> Scene& { return scene; }, {}, Detail::SceneRead::Instance, &scope.ids, into);
             if (result.load.status == LoadStatus::Failed)
             {
                 return result;
@@ -1519,9 +1563,11 @@ namespace Fenrir
             }
             else
             {
-                // Several roots, or none, go under one named after the file, at the identity (SpawnNodes' rule).
+                // Several roots, or none, go under one named after the file, at the identity (SpawnNodes' rule): the
+                // root given, completed afresh, unless a block took it (one whose `parent` named nothing).
                 const std::string_view file = std::string_view(assetPath).substr(assetPath.rfind('/') + 1);
-                root = scene.GetEntityList().CreateEntity();
+                const bool taken = std::ranges::find(result.load.roots, into) != result.load.roots.end();
+                root = MadeRoot(scene.GetEntityList(), taken ? Entity{} : into);
                 root.GetComponent<Name>().Set(std::string(file.substr(0, file.size() - SceneExtension.size())).c_str());
                 ++result.load.entities;
                 for (Entity& top : result.load.roots)
@@ -1547,6 +1593,24 @@ namespace Fenrir
                 return fail("the model spawned nothing");
             }
             root = spawned.root;
+            if (into.IsValid())
+            {
+                // The spawn's root holds only its name, its place and the model's top nodes: the root given takes
+                // them, as an instance re-patch's root takes a fresh spawn's, and the spawn's own root goes.
+                EntityList& entities = scene.GetEntityList();
+                (void)entities.CompleteEntity(into.GetId());
+                into.GetComponent<Name>() = spawned.root.GetComponent<Name>();
+                into.GetComponent<Transform>() = spawned.root.GetComponent<Transform>();
+                std::vector<Entity> top;
+                spawned.root.ForEachChild([&](const Entity& child) { top.push_back(child); });
+                for (const Entity& child : top)
+                {
+                    spawned.root.RemoveChild(child);
+                    into.AddChild(child);
+                }
+                Detail::DestroySubtree(entities, spawned.root);
+                root = into;
+            }
             scope.model = true;
             scope.revision =
                 m_state->Find(Detail::AssetKind::Model, {model.handle.index, model.handle.generation})->revision;
@@ -1585,7 +1649,7 @@ namespace Fenrir
 
     SceneLoadResult AssetStore::ReadSceneFile(std::string_view path, const std::function<Scene&()>& makeScene,
                                               Entity parent, Detail::SceneRead read,
-                                              std::unordered_set<std::uint64_t>* readIds)
+                                              std::unordered_set<std::uint64_t>* readIds, Entity rootInto)
     {
         SceneLoadResult result;
         std::string assetPath;
@@ -1635,8 +1699,9 @@ namespace Fenrir
         {
             m_state->scopeSink = &scopes;
         }
-        SceneLoadResult loaded = ReadSceneTree(*tree.tree, path, assetPath, fileKey, makeScene, parent, read,
-                                               std::move(result), recorded || readIds != nullptr ? &fileIds : nullptr);
+        SceneLoadResult loaded =
+            ReadSceneTree(*tree.tree, path, assetPath, fileKey, makeScene, parent, read, std::move(result),
+                          recorded || readIds != nullptr ? &fileIds : nullptr, nullptr, rootInto);
         m_state->scopeSink = outerSink;
         if (readIds != nullptr)
         {
@@ -1661,7 +1726,7 @@ namespace Fenrir
                                               const std::string& fileKey, const std::function<Scene&()>& makeScene,
                                               Entity parent, Detail::SceneRead read, SceneLoadResult result,
                                               std::unordered_set<std::uint64_t>* fileIds,
-                                              std::optional<std::uint64_t>* rootId)
+                                              std::optional<std::uint64_t>* rootId, Entity rootInto)
     {
         Ser::Value* data = nullptr;
         if (std::optional<Detail::SceneEnvelopeProblem> problem = Detail::CheckSceneEnvelope(tree, data))
@@ -1736,7 +1801,13 @@ namespace Fenrir
                            read,
                            m_state->root,
                            m_state->scenesReading,
-                           [&](std::string_view source) { return ExpandInstance(scene, source); }};
+                           [&](std::string_view source, Entity into) { return ExpandInstance(scene, source, into); }};
+        if (read == Detail::SceneRead::Instance && rootInto.IsValid())
+        {
+            // A file of several roots, or none, leaves the root given to the root ExpandInstance names after it.
+            filler.rootBlock = SingleRootBlock(*data);
+            filler.rootInto = rootInto;
+        }
         EntityList& entities = scene.GetEntityList();
         // An instance keeps its file's ids, which are scoped by its root; so are those inside the scene's instances
         // already, which no block's id can collide with.

@@ -312,6 +312,80 @@
       ]
     },
     {
+      "name": "Fenrir::ScriptInstanceResult",
+      "category": "struct",
+      "role": "shared-struct",
+      "size": 48,
+      "alignment": 8,
+      "doc": "What `Assets.Instantiate` gives back: how the source read, what it read and could not, and the root the instance will have. Each count is FenrirAssets's InstanceResult's `load`'s.",
+      "fields": [
+        {
+          "name": "status",
+          "offset": 0,
+          "kind": "enum",
+          "type": "Fenrir::LoadStatus",
+          "default": "Succeeded",
+          "doc": "Succeeded when the whole source read; Partial when it read with something to report (logged); Failed when nothing will be placed."
+        },
+        {
+          "name": "entities",
+          "offset": 4,
+          "kind": "i32",
+          "default": 0,
+          "doc": "The entities the instance holds, its root among them."
+        },
+        {
+          "name": "entitiesSkipped",
+          "offset": 8,
+          "kind": "i32",
+          "default": 0,
+          "doc": "The instance blocks left out with an error, for instancing the file being read."
+        },
+        {
+          "name": "components",
+          "offset": 12,
+          "kind": "i32",
+          "default": 0,
+          "doc": "The components added and filled."
+        },
+        {
+          "name": "unknownComponentsKept",
+          "offset": 16,
+          "kind": "i32",
+          "default": 0,
+          "doc": "The components of a type the app lacks, kept opaque so a save writes them back."
+        },
+        {
+          "name": "fieldsDropped",
+          "offset": 20,
+          "kind": "i32",
+          "default": 0,
+          "doc": "The values left at their defaults: keys naming no field, and values that could not be read."
+        },
+        {
+          "name": "referencesEmptied",
+          "offset": 24,
+          "kind": "i32",
+          "default": 0,
+          "doc": "The entity and asset handle values left empty, for naming nothing."
+        },
+        {
+          "name": "resourcesSkipped",
+          "offset": 28,
+          "kind": "i32",
+          "default": 0,
+          "doc": "The source's resources left unapplied: an instance applies none."
+        },
+        {
+          "name": "root",
+          "offset": 32,
+          "kind": "entity",
+          "default": null,
+          "doc": "The instance's root: alive at once, and the root of the placed instance once the change buffer plays back. No entity when the instance failed."
+        }
+      ]
+    },
+    {
       "name": "Fenrir::ScriptSceneLoadResult",
       "category": "struct",
       "role": "shared-struct",

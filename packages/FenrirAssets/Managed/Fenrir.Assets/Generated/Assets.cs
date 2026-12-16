@@ -247,4 +247,48 @@ public static partial class Assets
         _ = AssetsNative.LoadSceneInto(path, in parent, out SceneLoadResult result);
         return result;
     }
+
+    /// <summary>
+    /// Places the scene or model file `path`, an asset path, into the active scene as one instance under `parent`, or
+    /// at the top for no entity (AssetStore::Instantiate). The source is read now, for its counts, and the instance's
+    /// root is reserved now: alive at once, so it can be given components or parented in the same call, it becomes the
+    /// instance's root when the change buffer plays back, after the calling system, as the source is read again into
+    /// it. The instance goes at the top if `parent` has died by then.
+    /// </summary>
+    /// <returns>
+    /// How the source read, what it read and could not, and the instance's root; Failed, with no root, when nothing
+    /// will be placed; the C++ default when the call did nothing.
+    /// </returns>
+    public static InstanceResult Instantiate(ReadOnlySpan<char> path, Entity parent)
+    {
+        _ = AssetsNative.Instantiate(path, in parent, out InstanceResult result);
+        return result;
+    }
+
+    /// <summary>
+    /// Unlinks the instance `root` tops in the active scene from its source, one level (AssetStore::Unpack), when the
+    /// change buffer plays back, after the calling system: each entity of the instance's own scope is given a fresh id
+    /// then, and a later save writes the subtree verbatim, a block per entity. A root Instantiate reserved in the same
+    /// system tops no instance until then, so it is unpacked in a later one.
+    /// </summary>
+    /// <returns>
+    /// Whether the unpack will be made: false for a root that is not alive, or, with an error logged, one that tops no
+    /// instance now.
+    /// </returns>
+    public static bool Unpack(Entity root) => AssetsNative.Unpack(in root);
+
+    /// <summary>
+    /// The entity of the instance `root` tops in the active scene whose id in the instance's source is `sourceId`,
+    /// spelled as the source file spells it (`m9x1p`) (AssetStore::FindInInstance): one below the root, down to and
+    /// including each nested instance's root. An entity inside a nested instance is found through that instance's root.
+    /// </summary>
+    /// <returns>
+    /// The entity; no entity (C#'s Entity.None) when none of the instance's scope holds the id, when `root` tops no
+    /// instance, or when `sourceId` is no entity id (warned); the C++ default when the call did nothing.
+    /// </returns>
+    public static Entity FindInInstance(Entity root, ReadOnlySpan<char> sourceId)
+    {
+        _ = AssetsNative.FindInInstance(in root, sourceId, out Entity found);
+        return found;
+    }
 }

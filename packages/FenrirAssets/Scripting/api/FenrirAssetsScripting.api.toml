@@ -15,6 +15,7 @@ headers = [
 # The scene doors' results, flat (the serialisation csharp spec's "Scenes from C#"), and the statuses they hold.
 "Fenrir::ScriptSceneLoadResult" = "shared-struct"
 "Fenrir::ScriptSceneSaveResult" = "shared-struct"
+"Fenrir::ScriptInstanceResult" = "shared-struct"
 "Fenrir::LoadStatus" = "enum"
 "Fenrir::SaveStatus" = "enum"
 # The kind-generic natives' handle, mirrored internal (FenrirAssets.binding.toml's internal-structs).

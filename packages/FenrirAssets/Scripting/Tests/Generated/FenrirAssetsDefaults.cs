@@ -11,6 +11,7 @@ public static class Defaults
     public static global::Fenrir.Assets.LodSettings LodSettings() => new();
     public static global::Fenrir.Assets.SamplerDescription SamplerDescription() => new();
     public static global::Fenrir.Assets.MaterialTexture MaterialTexture() => new();
+    public static global::Fenrir.Assets.InstanceResult InstanceResult() => new();
     public static global::Fenrir.Assets.SceneLoadResult SceneLoadResult() => new();
     public static global::Fenrir.Assets.SceneSaveResult SceneSaveResult() => new();
     public static global::Fenrir.Assets.ShaderParameter ShaderParameter() => new();

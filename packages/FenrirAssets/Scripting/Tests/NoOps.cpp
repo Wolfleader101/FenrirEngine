@@ -110,6 +110,12 @@ namespace
                result.entitiesSkipped == 0 && result.componentsSkipped == 0 && result.keptComponentsLost == 0 &&
                result.nullReferences == 0;
     }
+    bool IsFailed(const ScriptInstanceResult& result)
+    {
+        return result.status == LoadStatus::Failed && result.entities == 0 && result.entitiesSkipped == 0 &&
+               result.components == 0 && result.unknownComponentsKept == 0 && result.fieldsDropped == 0 &&
+               result.referencesEmptied == 0 && result.resourcesSkipped == 0 && result.root == Entity{};
+    }
 
     template <typename Result, typename Native>
     bool Fails(Native&& native)
@@ -232,6 +238,28 @@ namespace
                  return Fails<ScriptSceneLoadResult>([&](ScriptSceneLoadResult* out) {
                      return harness.Call<bool>("AssetsNative.LoadSceneInto", "scenes/level1.scene.json5"sv, &parent,
                                                out);
+                 });
+             }},
+            {"AssetsNative.Instantiate",
+             {},
+             [](Testing::NativeCallHarness& harness) {
+                 const Entity parent{};
+                 return Fails<ScriptInstanceResult>([&](ScriptInstanceResult* out) {
+                     return harness.Call<bool>("AssetsNative.Instantiate", "scenes/player.scene.json5"sv, &parent, out);
+                 });
+             }},
+            {"AssetsNative.Unpack",
+             {},
+             [](Testing::NativeCallHarness& harness) {
+                 const Entity root{};
+                 return !harness.Call<bool>("AssetsNative.Unpack", &root);
+             }},
+            {"AssetsNative.FindInInstance",
+             {},
+             [](Testing::NativeCallHarness& harness) {
+                 const Entity root{};
+                 return ReadsNothing<Entity>([&](Entity* out) {
+                     return harness.Call<bool>("AssetsNative.FindInInstance", &root, "m9x1p"sv, out);
                  });
              }},
         };

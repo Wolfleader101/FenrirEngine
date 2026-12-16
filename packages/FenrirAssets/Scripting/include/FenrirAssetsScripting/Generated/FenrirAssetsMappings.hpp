@@ -192,6 +192,25 @@ static_assert(sizeof(Fenrir::ScriptAssetOwner) == 1 && alignof(Fenrir::ScriptAss
               "regenerate the description, then this binding");
 
 template <>
+struct Iris::StructMapping<Fenrir::ScriptInstanceResult>
+{
+    static constexpr std::string_view typeName = "Fenrir.Assets.InstanceResult";
+    static constexpr auto fields = Iris::StructFields(
+        Iris::Field<Fenrir::LoadStatus>("Status", 0),
+        Iris::Field<std::int32_t>("Entities", 4),
+        Iris::Field<std::int32_t>("EntitiesSkipped", 8),
+        Iris::Field<std::int32_t>("Components", 12),
+        Iris::Field<std::int32_t>("UnknownComponentsKept", 16),
+        Iris::Field<std::int32_t>("FieldsDropped", 20),
+        Iris::Field<std::int32_t>("ReferencesEmptied", 24),
+        Iris::Field<std::int32_t>("ResourcesSkipped", 28),
+        Iris::Field<Fenrir::Entity>("Root", 32));
+};
+static_assert(sizeof(Fenrir::ScriptInstanceResult) == 48 && alignof(Fenrir::ScriptInstanceResult) == 8,
+              "Fenrir::ScriptInstanceResult is not the layout FenrirAssetsScripting.api.json describes: "
+              "regenerate the description, then this binding");
+
+template <>
 struct Iris::StructMapping<Fenrir::ScriptSceneLoadResult>
 {
     static constexpr std::string_view typeName = "Fenrir.Assets.SceneLoadResult";

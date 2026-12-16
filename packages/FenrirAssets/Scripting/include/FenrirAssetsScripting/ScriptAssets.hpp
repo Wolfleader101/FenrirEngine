@@ -12,6 +12,7 @@
 
 #include "FenrirAssets/AssetStore.hpp"
 #include "FenrirAssets/ShaderContainer.hpp"
+#include "FenrirECS/Entity.hpp"
 #include "FenrirMath/Math.hpp"
 
 namespace Fenrir
@@ -115,5 +116,40 @@ namespace Fenrir
         std::int32_t keptComponentsLost = 0;
         /** @brief The references written null for want of a target the file can name. */
         std::int32_t nullReferences = 0;
+    };
+
+    // C#'s InstanceResult (named so in the binding's [names]): FenrirAssets's InstanceResult without the scene, the
+    // roots, the diagnostics, which the store has logged, and the entities by their source ids, which
+    // Assets.FindInInstance finds one at a time.
+    /**
+     * @brief What `Assets.Instantiate` gives back: how the source read, what it read and could not, and the root the
+     * instance will have. Each count is FenrirAssets's InstanceResult's `load`'s.
+     */
+    struct ScriptInstanceResult
+    {
+        /**
+         * @brief Succeeded when the whole source read; Partial when it read with something to report (logged); Failed
+         * when nothing will be placed.
+         */
+        LoadStatus status = LoadStatus::Succeeded;
+        /** @brief The entities the instance holds, its root among them. */
+        std::int32_t entities = 0;
+        /** @brief The instance blocks left out with an error, for instancing the file being read. */
+        std::int32_t entitiesSkipped = 0;
+        /** @brief The components added and filled. */
+        std::int32_t components = 0;
+        /** @brief The components of a type the app lacks, kept opaque so a save writes them back. */
+        std::int32_t unknownComponentsKept = 0;
+        /** @brief The values left at their defaults: keys naming no field, and values that could not be read. */
+        std::int32_t fieldsDropped = 0;
+        /** @brief The entity and asset handle values left empty, for naming nothing. */
+        std::int32_t referencesEmptied = 0;
+        /** @brief The source's resources left unapplied: an instance applies none. */
+        std::int32_t resourcesSkipped = 0;
+        /**
+         * @brief The instance's root: alive at once, and the root of the placed instance once the change buffer plays
+         * back. No entity when the instance failed.
+         */
+        Entity root;
     };
 } // namespace Fenrir

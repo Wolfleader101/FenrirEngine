@@ -15,6 +15,6 @@
 
 **Status:** ready-for-agent
 
-- [ ] `Instantiate` from inside a system places the instance after the change buffer replays, and `FindInInstance` finds an inner entity by its source id.
-- [ ] `Unpack` from C# unlinks the instance, and a later `SaveScene` writes it verbatim.
-- [ ] C++ `FindInInstance` finds entities in nested instances, and gives an empty entity for an unknown id.
+- [x] `Instantiate` from inside a system places the instance after the change buffer replays, and `FindInInstance` finds an inner entity by its source id.
+- [x] `Unpack` from C# unlinks the instance, and a later `SaveScene` writes it verbatim.
+- [x] C++ `FindInInstance` finds entities in nested instances, and gives an empty entity for an unknown id.
